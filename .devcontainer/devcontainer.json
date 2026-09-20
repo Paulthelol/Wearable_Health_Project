@@ -4,13 +4,9 @@
 	"name": "Python 3 & PostgreSQL",
 	"dockerComposeFile": "docker-compose.yml",
 	"service": "app",
-<<<<<<< HEAD
-	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}"
-=======
 	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 
 	"postCreateCommand": "pip install --user -r requirements.txt"
->>>>>>> ff72616 (Devcontainer setup and .gitignore)
 
 	// Features to add to the dev container. More info: https://containers.dev/features.
 	// "features": {},
