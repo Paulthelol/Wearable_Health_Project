@@ -81,15 +81,19 @@ def main() -> None:
 
     for path in files:
         print(path.name)
-        df = pd.read_csv(path, sep=SEPARATOR)
-        train, test = split_dataset(df)
+        try:
+            df = pd.read_csv(path, sep=SEPARATOR)
+            train, test = split_dataset(df)
 
-        if train.empty:
-            print(f"  warning: less than {TEST_DAYS} days of data, trainingData is empty")
+            if train.empty:
+                print(f"  warning: less than {TEST_DAYS} days of data, trainingData is empty")
 
-        train.to_csv(train_dir / path.name, sep=SEPARATOR, index=False)
-        test.to_csv(test_dir / path.name, sep=SEPARATOR, index=False)
-        print(f"  train: {len(train)} rows, test: {len(test)} rows")
+            train.to_csv(train_dir / path.name, sep=SEPARATOR, index=False)
+            test.to_csv(test_dir / path.name, sep=SEPARATOR, index=False)
+            print(f"  train: {len(train)} rows, test: {len(test)} rows")
+            
+        except Exception as e:
+            print(f"Failed to process file {path.name}. Error: {str(e)}")
 
 
 if __name__ == "__main__":
