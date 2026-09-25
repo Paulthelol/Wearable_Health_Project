@@ -1,0 +1,96 @@
+"""Split time-series datasets into trainingData and testingData.
+
+For each CSV in datasets/initialData:
+  1. Sort rows by time and trim the dataset to at most MAX_DAYS, measured
+     from that dataset's first timestamp.
+  2. Rows in the first TEST_DAYS go to testingData.
+  3. All remaining (trimmed) rows go to trainingData.
+
+Output files keep the original file name and format (same delimiter, same
+columns, same timestamp text):
+  datasets/processedData/trainingData/<name>.csv
+  datasets/processedData/testingData/<name>.csv
+"""
+
+from pathlib import Path
+
+import pandas as pd
+
+# ---- Configuration ---------------------------------------------------------
+INPUT_DIR = Path("datasets/initialData")
+OUTPUT_DIR = Path("datasets/processedData")
+SEPARATOR = ";"
+TIMESTAMP_COLUMN = "time"
+MAX_DAYS = 14
+TEST_DAYS = 2
+# ----------------------------------------------------------------------------
+
+
+def split_dataset(
+    df: pd.DataFrame,
+    timestamp_column: str = TIMESTAMP_COLUMN,
+    max_days: int = MAX_DAYS,
+    test_days: int = TEST_DAYS,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (train, test) after trimming df to at most max_days.
+
+    test is the first test_days of data; train is everything after that,
+    up to max_days from the start.
+    """
+    if timestamp_column not in df.columns:
+        raise KeyError(
+            f"Column '{timestamp_column}' not found. Columns: {list(df.columns)}"
+        )
+
+    # Timestamps are parsed only to decide where to cut. The original text in
+    # the column is left untouched, so the output matches the input format.
+    ts = pd.to_datetime(df[timestamp_column], errors="coerce")
+
+    bad_rows = int(ts.isna().sum())
+    if bad_rows:
+        print(f"  warning: dropping {bad_rows} row(s) with unreadable timestamps")
+        keep = ts.notna()
+        df, ts = df[keep], ts[keep]
+
+    if df.empty:
+        return df, df
+
+    order = ts.sort_values(kind="stable").index
+    df, ts = df.loc[order], ts.loc[order]
+
+    start = ts.iloc[0]
+    test_end = start + pd.Timedelta(days=test_days)
+    trim_end = start + pd.Timedelta(days=max_days)
+
+    in_window = ts < trim_end
+    test = df[in_window & (ts < test_end)]
+    train = df[in_window & (ts >= test_end)]
+    return train, test
+
+
+def main() -> None:
+    train_dir = OUTPUT_DIR / "trainingData"
+    test_dir = OUTPUT_DIR / "testingData"
+    train_dir.mkdir(parents=True, exist_ok=True)
+    test_dir.mkdir(parents=True, exist_ok=True)
+
+    files = sorted(INPUT_DIR.glob("*.csv"))
+    if not files:
+        print(f"No CSV files found in '{INPUT_DIR}'.")
+        return
+
+    for path in files:
+        print(path.name)
+        df = pd.read_csv(path, sep=SEPARATOR)
+        train, test = split_dataset(df)
+
+        if train.empty:
+            print(f"  warning: less than {TEST_DAYS} days of data, trainingData is empty")
+
+        train.to_csv(train_dir / path.name, sep=SEPARATOR, index=False)
+        test.to_csv(test_dir / path.name, sep=SEPARATOR, index=False)
+        print(f"  train: {len(train)} rows, test: {len(test)} rows")
+
+
+if __name__ == "__main__":
+    main()
