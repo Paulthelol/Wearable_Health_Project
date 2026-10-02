@@ -1,7 +1,9 @@
 psycopg[binary]
 python-dotenv
 pandas
+numpy
 
 # Jupyter
 jupyter
 ipykernel
+tabulate
