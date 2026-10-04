@@ -1,0 +1,12 @@
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.python-version
+
+# Datasets
+datasets/processedData/*/*
+!datasets/processedData/*/.gitkeep
+unfinished/
