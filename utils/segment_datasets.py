@@ -23,13 +23,16 @@ def assign_segments(df: pd.DataFrame, target_col: str, max_window_size: int) -> 
     current_segment_id = 1
     current_window_count = 0
 
+    # Check every row of the target column for an empty value
     for value in df[target_col]:
         if pd.isna(value):
             segments.append(-1)
+            # Increment segement id once after gap has been found
             if current_window_count > 0:
                 current_segment_id += 1
                 current_window_count = 0
         else:
+            # Increment segment id after maximum window size has been reached
             if current_window_count >= max_window_size:
                 current_segment_id += 1
                 current_window_count = 0
