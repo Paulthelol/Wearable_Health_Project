@@ -1,6 +1,7 @@
 psycopg[binary]
 python-dotenv
 pandas
+matplotlib
 numpy
 
 # Jupyter
