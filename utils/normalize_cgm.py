@@ -1,10 +1,12 @@
+#!/usr/bin/env python3
 """Normalize HUPA FreeStyle Libre CSV exports and produce quality reports.
 
 Install: pip install pandas
-Run:     python normalize_hupa.py
-Override configured paths: python normalize_hupa.py --input PATH --output PATH --reports PATH
+Run:     python normalize_hupa_librelink.py
+Override configured paths: python normalize_hupa_librelink.py --input PATH --output PATH --reports PATH
 
 The script preserves valid event rows, flags suspect values, and never fills glucose gaps.
+Record IDs are regenerated sequentially from 1 for accepted rows in each source CSV.
 """
 
 import argparse
@@ -18,7 +20,7 @@ import pandas as pd
 
 # -----------------------------------------------------------------------------
 # Configuration: edit these three paths for your machine.
-# Relative paths are interpreted relative to this script, not the terminal.
+# Relative paths are interpreted relative to the project root (parent of utils/).
 # -----------------------------------------------------------------------------
 INPUT_DIR = Path("./datasets/rawData/cgm")
 OUTPUT_DIR = Path("./datasets/processedData/cgm")
@@ -50,7 +52,7 @@ NUMERIC_COLUMNS = [
     "historical_glucose_mg_dl", "scanned_glucose_mg_dl", "rapid_insulin_units",
     "long_insulin_units", "strip_glucose_mg_dl", "ketones_mmol_l",
     "meal_insulin_units", "correction_insulin_units", "user_changed_insulin_units",
-    "carbohydrates_original",
+    "carbs_grams_original", "carbs_portions_original",
 ]
 
 DATE_FORMATS = (
@@ -59,6 +61,22 @@ DATE_FORMATS = (
     "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M",
     "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M",
 )
+
+# The concise schema shared by individual and combined analytical exports.
+OUTPUT_COLUMNS = [
+    "participant_id", "timestamp", "record_type",
+    "historical_glucose_mg_dl", "scanned_glucose_mg_dl",
+    "rapid_insulin_units", "long_insulin_units",
+    "carbohydrates_grams", "carbohydrates_portions",
+    "strip_glucose_mg_dl", "ketones_mmol_l",
+    "meal_insulin_units", "correction_insulin_units",
+    "user_changed_insulin_units", "notes",
+]
+
+ISSUE_COLUMNS = [
+    "participant_id", "source_file", "source_line",
+    "field", "issue", "original_value", "normalized_value",
+]
 
 REJECTED_COLUMNS = ["source_file", "source_line", "field_count", "reason", "raw_fields"]
 
@@ -84,42 +102,108 @@ def filename_date_range(filename):
     return pd.Timestamp(match.group(1)), pd.Timestamp(match.group(2))
 
 
-def read_export(path):
-    """Read one export, retaining valid rows and recording malformed ones."""
-    participant_match = re.search(r"HUPA\d+P", path.name, flags=re.I)
-    participant_id = participant_match.group(0).upper() if participant_match else path.stem
+# LibreLink exports use a different 19-column layout and separate carb units.
+LIBRELINK_HEADERS = [
+    "Dispositivo", "Número de serial", "Sello de tiempo del dispositivo",
+    "Tipo de registro", "Historial de glucosa mg/dL", "Escaneo de glucosa mg/dL",
+    "Insulina de acción rápida no numérica", "Insulina de acción rápida (unidades)",
+    "Alimento no numérico", "Carbohidratos (gramos)", "Carbohidratos (porciones)",
+    "Insulina de acción larga no numérica", "Insulina de acción larga (unidades)",
+    "Notas", "Tira reactiva para glucosa mg/dL", "Cuerpos cetónicos mmol/L",
+    "Comida e insulina (unidades)", "Insulina de corrección (unidades)",
+    "Insulina del cambio de usuario (unidades)",
+]
 
-    # The first line is metadata; the second line contains the actual headers.
+
+def find_header(lines):
+    """Locate either supported export schema and its delimiter."""
+    for index, line in enumerate(lines[:50]):
+        for delimiter in (";", "\t", ","):
+            fields = [value.strip() for value in next(csv.reader([line], delimiter=delimiter))]
+            if fields[:5] == EXPECTED_HEADERS[:5]:
+                return index, delimiter, fields, "legacy"
+            if fields[:6] == LIBRELINK_HEADERS[:6]:
+                return index, delimiter, fields, "librelink"
+    raise ValueError("No recognized Libre or LibreLink header in first 50 lines")
+
+
+def read_export(path):
+    """Map both export layouts to one internal schema without losing carb units."""
+    match = re.search(r"HUPA\d+P", path.name, flags=re.I)
+    participant_id = match.group(0).upper() if match else path.stem
     with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as source:
         lines = source.readlines()
-    if len(lines) < 2:
-        raise ValueError("Missing second-line column header")
+    header_index, delimiter, header, schema = find_header(lines)
 
-    delimiter = ";" if lines[1].count(";") > lines[1].count("\t") else "\t"
-    header = [field.strip() for field in next(csv.reader([lines[1]], delimiter=delimiter))]
-    valid_carbohydrate_headers = ("Carbohidratos (gramos)", "Carbohidratos (raciones)")
-    if (len(header) < 19 or header[:8] != EXPECTED_HEADERS[:8]
-            or header[8] not in valid_carbohydrate_headers
-            or header[9:19] != EXPECTED_HEADERS[9:19]):
-        raise ValueError(f"Unexpected 19-column header: {header[:19]!r}")
-    if any(field.strip() for field in header[19:]):
-        raise ValueError("Unexpected nonempty header columns after field 19")
+    if schema == "legacy":
+        valid_carbs = ("Carbohidratos (gramos)", "Carbohidratos (raciones)")
+        if (len(header) < 18 or header[:8] != EXPECTED_HEADERS[:8]
+                or header[8] not in valid_carbs
+                or header[9:18] != EXPECTED_HEADERS[9:18]):
+            raise ValueError(f"Unexpected legacy header: {header[:19]!r}")
+        last = header[18] if len(header) > 18 else ""
+        if last not in ("", EXPECTED_HEADERS[18]):
+            raise ValueError(f"Unexpected final header: {last!r}")
+        expected_count = 19
+        carbohydrate_unit = "grams" if header[8].endswith("(gramos)") else "portions"
+    else:
+        if header[:19] != LIBRELINK_HEADERS:
+            raise ValueError(f"Unexpected LibreLink header: {header[:19]!r}")
+        expected_count = 19
+        carbohydrate_unit = "both"
 
-    carbohydrate_unit = "grams" if header[8].endswith("(gramos)") else "portions"
+    if any(value.strip() for value in header[expected_count:]):
+        raise ValueError("Unexpected nonempty header fields after core columns")
+
     accepted, rejected = [], []
-    for line_number, row in enumerate(csv.reader(lines[2:], delimiter=delimiter), start=3):
-        if not any(field.strip() for field in row):
+    for line_number, row in enumerate(
+        csv.reader(lines[header_index + 1:], delimiter=delimiter),
+        start=header_index + 2,
+    ):
+        if not any(value.strip() for value in row):
             continue
-        # Extra trailing empty delimiters are harmless; extra *values* are not.
-        if len(row) < 19 or any(field.strip() for field in row[19:]):
+        if (len(row) > expected_count and any(value.strip() for value in row[expected_count:])):
+            reason = "Unexpected nonempty extra fields"
+        elif schema == "librelink" and len(row) < 19:
+            reason = "Incomplete LibreLink record"
+        elif schema == "legacy" and len(row) < 18:
+            reason = "Incomplete legacy record"
+        elif schema == "legacy" and len(row) == 18 and last:
+            reason = "Missing named final field"
+        elif schema == "legacy" and not last and len(row) >= 19 and row[18].strip():
+            reason = "Nonempty unnamed final field"
+        else:
+            reason = None
+        if reason:
             rejected.append({
                 "source_file": path.name, "source_line": line_number,
-                "field_count": len(row), "reason": "Short row or nonempty extra fields",
-                "raw_fields": repr(row),
+                "field_count": len(row), "reason": reason, "raw_fields": repr(row),
             })
             continue
-
-        record = dict(zip(COLUMN_NAMES, (field.strip() for field in row[:19])))
+        row = [value.strip() for value in row[:19]]
+        if schema == "legacy":
+            row += [""] * (19 - len(row))
+            record = dict(zip(COLUMN_NAMES, row))
+            record["carbs_grams_original"] = row[8] if carbohydrate_unit == "grams" else ""
+            record["carbs_portions_original"] = row[8] if carbohydrate_unit == "portions" else ""
+        else:
+            # LibreLink has device/serial columns but no record ID or clock-change fields.
+            record = dict.fromkeys(COLUMN_NAMES, "")
+            mapping = {
+                "timestamp": 2, "record_type": 3,
+                "historical_glucose_mg_dl": 4, "scanned_glucose_mg_dl": 5,
+                "rapid_insulin_non_numeric": 6, "rapid_insulin_units": 7,
+                "food_non_numeric": 8, "long_insulin_non_numeric": 11,
+                "long_insulin_units": 12, "notes": 13,
+                "strip_glucose_mg_dl": 14, "ketones_mmol_l": 15,
+                "meal_insulin_units": 16, "correction_insulin_units": 17,
+                "user_changed_insulin_units": 18,
+            }
+            for name, position in mapping.items():
+                record[name] = row[position]
+            record["carbs_grams_original"] = row[9]
+            record["carbs_portions_original"] = row[10]
+            record["record_id"] = ""  # Legacy-only field; omitted from analytical exports.
         record.update(
             participant_id=participant_id, source_file=path.name,
             source_line=line_number, carbohydrate_unit=carbohydrate_unit,
@@ -128,6 +212,7 @@ def read_export(path):
         accepted.append(record)
 
     columns = COLUMN_NAMES + [
+        "carbs_grams_original", "carbs_portions_original",
         "participant_id", "source_file", "source_line",
         "carbohydrate_unit", "original_timestamp",
     ]
@@ -156,27 +241,68 @@ def normalize_values(frame, carbohydrate_unit, filename):
         frame[column] = values
 
     # Do not guess a conversion factor between carbohydrate portions and grams.
-    frame["carbohydrates_grams"] = (
-        frame["carbohydrates_original"] if carbohydrate_unit == "grams" else float("nan")
-    )
-    frame["carbohydrates_portions"] = (
-        frame["carbohydrates_original"] if carbohydrate_unit == "portions" else float("nan")
-    )
-    return frame.drop(columns="carbohydrates_original")
+    frame["carbohydrates_grams"] = frame["carbs_grams_original"]
+    frame["carbohydrates_portions"] = frame["carbs_portions_original"]
+    return frame
+
+
+def collect_quality_issues(frame):
+    """Store row-level validation details separately from analytical data."""
+    issues = []
+    for row in frame.to_dict("records"):
+        context = {key: row[key] for key in (
+            "participant_id", "source_file", "source_line"
+        )}
+
+        def add(field, issue, original, normalized=""):
+            issues.append({**context, "field": field, "issue": issue,
+                           "original_value": original, "normalized_value": normalized})
+
+        if row["invalid_timestamp"]:
+            add("timestamp", "invalid_timestamp", row["original_timestamp"])
+        if row["outside_filename_dates"]:
+            add("timestamp", "outside_filename_dates", row["original_timestamp"], row["timestamp"])
+        for column in NUMERIC_COLUMNS:
+            if row[f"{column}_invalid_numeric"]:
+                add(column, "invalid_numeric", row[f"{column}_raw"])
+    return issues
+
+
+# Shorter names apply only to analytical exports; internal validation stays unchanged.
+EXPORT_RENAMES = {
+    "historical_glucose_mg_dl": "historical_glucose",
+    "scanned_glucose_mg_dl": "scanned_glucose",
+    "rapid_insulin_units": "rapid_insulin",
+    "long_insulin_units": "long_insulin",
+    "carbohydrates_grams": "carbs_grams",
+    "carbohydrates_portions": "carbs_portions",
+    "strip_glucose_mg_dl": "strip_glucose",
+    "ketones_mmol_l": "ketones",
+    "meal_insulin_units": "meal_insulin",
+    "correction_insulin_units": "correction_insulin",
+    "user_changed_insulin_units": "user_changed_insulin",
+}
+
+
+def prepare_output(frame):
+    """Select and rename the 15 columns used in analytical exports."""
+    return frame.loc[:, OUTPUT_COLUMNS].rename(columns=EXPORT_RENAMES).copy()
 
 
 def process_file(path, output_dir):
     """Normalize one file, write its CSV, and return its quality statistics."""
     frame, rejected, delimiter, unit, participant_id = read_export(path)
     frame = normalize_values(frame, unit, path.name)
-    frame.to_csv(
+    issues = collect_quality_issues(frame)
+    analytical = prepare_output(frame)
+    analytical.to_csv(
         output_dir / f"{path.stem}_normalized.csv", index=False,
         date_format="%Y-%m-%d %H:%M:%S",
     )
     report = {
         "participant_id": participant_id,
         "source_file": path.name,
-        "delimiter": "semicolon" if delimiter == ";" else "tab",
+        "delimiter": {";": "semicolon", "\t": "tab", ",": "comma"}[delimiter],
         "carbohydrate_unit": unit,
         "accepted_rows": len(frame),
         "rejected_rows": len(rejected),
@@ -187,7 +313,7 @@ def process_file(path, output_dir):
             frame[[f"{column}_invalid_numeric" for column in NUMERIC_COLUMNS]].sum().sum()
         ),
     }
-    return frame, report, rejected
+    return analytical, report, rejected, issues
 
 
 def write_text_report(destination, reports, rejected_rows, discovered_count):
@@ -250,19 +376,15 @@ def write_text_report(destination, reports, rejected_rows, discovered_count):
         "", "NOTES", "-" * 72,
         "Dates outside filename range and invalid numeric values are flagged, not discarded.",
         "No missing glucose readings are interpolated.",
-        "See normalization_report.csv and rejected_rows.csv for machine-readable details.", "",
+        "See normalization_report.csv, quality_issues.csv and rejected_rows.csv for details.", "",
     ))
     destination.write_text("\n".join(lines), encoding="utf-8")
 
 
-def resolve_directory(path: Path) -> Path:
-    """Resolve relative paths from the project root."""
-    project_root = Path(__file__).resolve().parent.parent
-
-    if path.is_absolute():
-        return path
-
-    return (project_root / path).resolve()
+def resolve_directory(path):
+    """Resolve relative paths from the project root, assuming script is in utils/."""
+    root = Path(__file__).resolve().parent.parent
+    return path.resolve() if path.is_absolute() else (root / path).resolve()
 
 
 def main():
@@ -288,10 +410,10 @@ def main():
     if not paths:
         parser.error("No HUPA*.csv files found in input directory")
 
-    frames, reports, rejected_rows = [], [], []
+    frames, reports, rejected_rows, quality_issues = [], [], [], []
     for path in paths:
         try:
-            frame, report, rejected = process_file(path, output_dir)
+            frame, report, rejected, issues = process_file(path, output_dir)
         except (OSError, ValueError, csv.Error) as error:
             reports.append({"source_file": path.name, "file_error": str(error)})
             print(f"ERROR {path.name}: {error}")
@@ -299,6 +421,7 @@ def main():
         frames.append(frame)
         reports.append(report)
         rejected_rows.extend(rejected)
+        quality_issues.extend(issues)
         print(f"{path.name}: {report['accepted_rows']} accepted, {report['rejected_rows']} rejected")
 
     if frames:
@@ -309,6 +432,9 @@ def main():
     pd.DataFrame(reports).to_csv(reports_dir / "normalization_report.csv", index=False)
     pd.DataFrame(rejected_rows, columns=REJECTED_COLUMNS).to_csv(
         reports_dir / "rejected_rows.csv", index=False,
+    )
+    pd.DataFrame(quality_issues, columns=ISSUE_COLUMNS).to_csv(
+        reports_dir / "quality_issues.csv", index=False,
     )
     write_text_report(reports_dir / "normalization_report.txt", reports, rejected_rows, len(paths))
     print(f"Finished: {len(frames)} files normalized. Reports saved to {reports_dir}")
