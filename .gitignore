@@ -9,4 +9,6 @@ __pycache__/
 # Datasets
 datasets/processedData/*/*
 !datasets/processedData/*/.gitkeep
+datasets/reports/*/*
+!datasets/reports/*/.gitkeep
 unfinished/

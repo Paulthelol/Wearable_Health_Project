@@ -4,14 +4,14 @@ import pandas as pd
 
 
 # ---- Configuration ---------------------------------------------------------
-INPUT_DIR = Path("./datasets/initialData")
+INPUT_DIR = Path("./datasets/processedData/cgm")
 OUTPUT_DIR = Path("./datasets/processedData/segmentedData")
 TARGET_COLUMN = "glucose"
-RETURNED_COLUMNS = ["time", "glucose", "segment"]
-TIME_COLUMN = "time"
-DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S"  # Format for parsing datetime strings
+RETURNED_COLUMNS = ["timestamp", "glucose", "segment"]
+TIME_COLUMN = "timestamp"
+DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"  # Format for parsing datetime strings
 MAX_GAP = "30min"    # Maximum amount of time (in minutes) allowed between consecutive rows in a segment
-DELIMITER = ";"            
+DELIMITER = ","            
 # ----------------------------------------------------------------------------
 
 
