@@ -9,40 +9,60 @@ compute_composite_score() rolls them up into one 0-100 number per patient.
 Design choices (vs. a plain "outside the average range" rule):
   - Personal ranges use the median and MAD instead of mean/std, so the same
     glucose spikes we are trying to flag don't inflate the "normal" range.
-  - An event needs several readings in a row (15 min by default), so one noisy
-    CGM reading doesn't create a flag.
+  - Glucose is flagged every time it crosses a threshold (>= 180 high,
+    <= 70 low), even if it is bouncing around the line. Other events need
+    several readings in a row (15 min by default), so one noisy reading
+    doesn't create a flag.
+  - Time spent outside the thresholds gets its own daily flag
+    (check_time_out_of_range), separate from the individual crossings.
   - Glucose rate of change is flagged, not just the level - a fast drop matters
     before glucose actually reaches 70.
   - Streams are read together: high heart rate during exercise is expected and
     not flagged; a low shortly after a bolus is flagged differently than a low
     with no insulin on board.
 
+Two ways to run it:
+  - Batch: a patient's whole history at once - run_all_checks(PatientTimeSeries).
+  - Live: readings arrive over time (one at a time or in chunks) - feed them to a
+    PatientMonitor with add(); each call returns only the flags that are new.
+    Personal baselines are learned from the data seen so far, so a brand-new
+    user works from the first reading (standard values until there is enough
+    history, see Baselines).
+
 Not a diagnostic tool - thresholds below are standard reference values used to
 point out patterns, not medical advice.
 
-Run on every patient file:  python flagging.py [input_dir] [output_csv]
+Run on every patient file:  python flagging.py [input_dir] [output_dir]
+Replay the files as live data:  python flagging.py [input_dir] [output_dir] --live [N]
+  (N readings per update, default 1 = one every 5 minutes, like a real sensor)
+Writes one CSV per check (glucose_range.csv, activity.csv, ...) plus summary.csv.
 """
 
-import sys
+import argparse
+import bisect
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 # ---- Configuration ---------------------------------------------------------
 INPUT_DIR = Path("datasets/initialData")
-OUTPUT_CSV = Path("datasets/processedData/flags/flags.csv")
+OUTPUT_DIR = Path("datasets/processedData/flags")
 SEPARATOR = ";"
 STEP_MINUTES = 5                 # one reading every 5 minutes
 
-# Glucose ranges in mg/dL - International Consensus on Time in Range (2019)
-GLUCOSE_VERY_LOW = 54
+# Glucose ranges in mg/dL - International Consensus on Time in Range (2019).
+# Team decision: the thresholds themselves count, so >= 180 is high, <= 70 is low.
+GLUCOSE_VERY_LOW = 54            # critical below this
 GLUCOSE_LOW = 70
 GLUCOSE_HIGH = 180
-GLUCOSE_VERY_HIGH = 250
+GLUCOSE_VERY_HIGH = 250          # critical above this
 MIN_EVENT_READINGS = 3           # 3 x 5 min = 15 min, the consensus CGM event length
+
+# Most of the day a person should spend in each band, in % (same consensus)
+TIME_OUT_OF_RANGE_LIMITS = {"very_low": 1, "low": 4, "high": 25, "very_high": 5}
 
 FASTING_HOURS = 4                # no carbs for this long = "fasting"
 FASTING_TARGET = (80, 130)       # ADA pre-meal target range
@@ -54,6 +74,12 @@ VERY_RAPID_RATE = 3.0
 
 BOLUS_LOOKBACK_HOURS = 3         # "has the patient bolused in the last 3 hours?"
 MAD_K = 3.0                      # how far from a personal baseline counts as unusual
+
+# Before a new user has enough history for a personal baseline
+STANDARD_RESTING_HR_LIMIT = 100  # bpm - resting tachycardia
+MIN_RESTING_READINGS = 100       # ~8 h of still readings before learning resting HR
+READINGS_PER_DAY = 24 * 60 // STEP_MINUTES
+MIN_BASELINE_DAYS = 5            # full days needed before "unusual activity day" flags
 
 INFO, WARNING, CRITICAL = 1, 2, 3
 SEVERITY_NAMES = {INFO: "info", WARNING: "warning", CRITICAL: "critical"}
@@ -69,12 +95,36 @@ class Flag:
     severity: int
     message: str
     value: Optional[float] = None
+    daily: bool = False          # covers a whole day (only final once the day is over)
+
+
+@dataclass
+class Baselines:
+    """A patient's own "normal", learned from their history. None means there
+    isn't enough data yet (a new user): the check uses a standard value instead,
+    or waits until it can learn one."""
+    resting_hr: Tuple[Optional[float], float] = (None, STANDARD_RESTING_HR_LIMIT)  # (usual, upper)
+    calories_upper: Optional[float] = None                       # per 5-min reading
+    daily_calories: Optional[Tuple[float, float, float]] = None  # (usual, low, high)
+    fasting_usual: Optional[float] = None
+    isf_usual: Optional[float] = None                            # mg/dL per unit
 
 
 @dataclass
 class PatientTimeSeries:
     patient_id: str
     df: pd.DataFrame
+    baselines: Optional[Baselines] = None        # learned from df if not given
+    history_start: Optional[pd.Timestamp] = None  # first reading ever (df may be a recent window)
+    has_bolus: Optional[bool] = None              # any bolus ever recorded
+
+    def __post_init__(self):
+        if self.baselines is None:
+            self.baselines = compute_baselines(self.df)
+        if self.history_start is None and not self.df.empty:
+            self.history_start = self.df["time"].iloc[0]
+        if self.has_bolus is None:
+            self.has_bolus = bool((self.df["bolus_volume_delivered"] > 0).any())
 
     @classmethod
     def from_csv(cls, path: Path) -> "PatientTimeSeries":
@@ -88,8 +138,11 @@ class PatientTimeSeries:
 
 # ---- Shared helpers --------------------------------------------------------
 
-def prepare(df: pd.DataFrame) -> pd.DataFrame:
-    """Sort by time and add the derived columns every check relies on."""
+def prepare(df: pd.DataFrame, last_bolus: Optional[pd.Timestamp] = None,
+            last_carbs: Optional[pd.Timestamp] = None) -> pd.DataFrame:
+    """Sort by time and add the derived columns every check relies on.
+    last_bolus / last_carbs: the latest one before df starts, when df is only a
+    recent window of a longer history (live mode)."""
     df = df.copy()
     df["time"] = pd.to_datetime(df["time"])
     df = df.sort_values("time").reset_index(drop=True)
@@ -100,8 +153,8 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
     df["segment"] = gap.cumsum()
 
     df["glucose_rate"] = rolling_slope(df["glucose"], df["segment"], window=4)
-    df["minutes_since_bolus"] = minutes_since(df, df["bolus_volume_delivered"] > 0)
-    df["minutes_since_carbs"] = minutes_since(df, df["carb_input"] > 0)
+    df["minutes_since_bolus"] = minutes_since(df, df["bolus_volume_delivered"] > 0, last_bolus)
+    df["minutes_since_carbs"] = minutes_since(df, df["carb_input"] > 0, last_carbs)
     df["date"] = df["time"].dt.date
     return df
 
@@ -109,6 +162,8 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
 def rolling_slope(series: pd.Series, segment: pd.Series, window: int) -> pd.Series:
     """Line-of-best-fit slope over the last `window` readings, in mg/dL per minute.
     Smoother than a plain difference, so CGM noise doesn't look like a fast change."""
+    if len(series) < window:                       # not enough readings yet (new user)
+        return pd.Series(np.nan, index=series.index)
     x = np.arange(window)
     kernel = (x - x.mean()) / np.sum((x - x.mean()) ** 2)
     slopes = np.convolve(series.ffill().to_numpy(float), kernel[::-1], mode="valid")
@@ -118,9 +173,13 @@ def rolling_slope(series: pd.Series, segment: pd.Series, window: int) -> pd.Seri
     return out / STEP_MINUTES
 
 
-def minutes_since(df: pd.DataFrame, happened: pd.Series) -> pd.Series:
-    """Minutes since the most recent row where `happened` was true (NaN if never)."""
+def minutes_since(df: pd.DataFrame, happened: pd.Series,
+                  before: Optional[pd.Timestamp] = None) -> pd.Series:
+    """Minutes since the most recent row where `happened` was true (NaN if never).
+    `before` is the last time it happened before df starts, if known."""
     last = df["time"].where(happened).ffill()
+    if before is not None:
+        last = last.fillna(before)
     return (df["time"] - last).dt.total_seconds() / 60
 
 
@@ -153,12 +212,107 @@ def duration_minutes(df: pd.DataFrame, start: int, end: int) -> int:
     return int((end - start + 1) * STEP_MINUTES)
 
 
+def is_low(glucose: pd.Series) -> pd.Series:
+    return glucose <= GLUCOSE_LOW
+
+
+def is_high(glucose: pd.Series) -> pd.Series:
+    return glucose >= GLUCOSE_HIGH
+
+
+def glucose_bands(glucose: pd.Series) -> dict:
+    """% of readings in each band. "low" includes "very_low" and "high"
+    includes "very_high", matching how the consensus targets are written."""
+    g = glucose.dropna()
+    if g.empty:
+        return {"very_low": np.nan, "low": np.nan, "in_range": np.nan,
+                "high": np.nan, "very_high": np.nan}
+    return {
+        "very_low": 100 * (g < GLUCOSE_VERY_LOW).mean(),
+        "low": 100 * is_low(g).mean(),
+        "in_range": 100 * (~is_low(g) & ~is_high(g)).mean(),
+        "high": 100 * is_high(g).mean(),
+        "very_high": 100 * (g > GLUCOSE_VERY_HIGH).mean(),
+    }
+
+
+def hours_minutes(minutes: float) -> str:
+    h, m = divmod(int(round(minutes)), 60)
+    return f"{h} h {m} min" if h else f"{m} min"
+
+
+def full_day_calories(df: pd.DataFrame) -> pd.Series:
+    """Calories burned per date, for days with at least 80% of their readings."""
+    daily = df.groupby("date")["calories"].agg(["sum", "count"])
+    return daily.loc[daily["count"] >= 0.8 * READINGS_PER_DAY, "sum"]
+
+
+def fasting_days(df: pd.DataFrame) -> pd.Series:
+    """Median fasting glucose (4+ h since carbs) per date, for dates with at
+    least 1 h of fasting readings."""
+    fasting = df[df["minutes_since_carbs"] >= FASTING_HOURS * 60]
+    daily = fasting.groupby("date")["glucose"].agg(["median", "count"])
+    return daily.loc[daily["count"] >= 12, "median"]
+
+
+def find_corrections(df: pd.DataFrame):
+    """(bolus row, row ~3 h later, mg/dL lowered per unit) for every correction
+    bolus - a bolus with no carbs nearby and no other bolus in the next 3 h."""
+    times = df["time"].to_numpy()
+    glucose = df["glucose"].to_numpy(float)
+    carb_times = df.loc[df["carb_input"] > 0, "time"].to_numpy()
+    bolus_idx = np.flatnonzero(df["bolus_volume_delivered"].to_numpy() > 0)
+    bolus_times = times[bolus_idx]
+    three_h = np.timedelta64(3, "h")
+
+    corrections = []
+    for i in bolus_idx:
+        t0, units = times[i], df["bolus_volume_delivered"][i]
+        if units < 0.5 or glucose[i] <= 150:
+            continue
+        carbs_near = (carb_times >= t0 - np.timedelta64(1, "h")) & (carb_times <= t0 + three_h)
+        other_bolus = (bolus_times > t0) & (bolus_times <= t0 + three_h)
+        if carbs_near.any() or other_bolus.any():
+            continue
+        j = np.searchsorted(times, t0 + three_h)
+        if j >= len(times) or times[j] - (t0 + three_h) > np.timedelta64(10, "m"):
+            continue                              # no reading ~3 h later
+        corrections.append((i, j, (glucose[i] - glucose[j]) / units))
+    return corrections
+
+
+def compute_baselines(df: pd.DataFrame) -> Baselines:
+    """Learn a patient's personal baselines from a prepared history. Anything
+    there isn't enough data for yet stays at its new-user default."""
+    b = Baselines()
+    if df.empty:
+        return b
+    resting = df["steps"] == 0
+    if resting.sum() >= MIN_RESTING_READINGS:
+        usual, _, upper = robust_range(df.loc[resting, "heart_rate"])
+        b.resting_hr = (usual, upper)
+    if df["calories"].notna().sum() >= READINGS_PER_DAY:
+        b.calories_upper = robust_range(df["calories"])[2]
+    daily = full_day_calories(df)
+    if len(daily) >= MIN_BASELINE_DAYS:
+        b.daily_calories = robust_range(daily, k=2.0)
+    fasting = fasting_days(df)
+    if not fasting.empty:
+        b.fasting_usual = fasting.median()
+    isfs = [isf for _, _, isf in find_corrections(df)]
+    if len(isfs) >= 3 and np.median(isfs) > 0:
+        b.isf_usual = float(np.median(isfs))
+    return b
+
+
 # ---- Checks ----------------------------------------------------------------
 
 def check_glucose_range(series: PatientTimeSeries) -> List[Flag]:
-    """Lows (<70, critical <54) and highs (>180, critical >250) lasting 15+ min."""
+    """Every time glucose goes low (<= 70, critical < 54) or high (>= 180,
+    critical > 250). No minimum length - if glucose bounces around 180, each
+    crossing is its own flag."""
     df, flags = series.df, []
-    for start, end in runs(df["glucose"] < GLUCOSE_LOW, df):
+    for start, end in runs(is_low(df["glucose"]), df, min_len=1):
         lowest = df["glucose"].iloc[start:end + 1].min()
         flags.append(Flag(
             "glucose_range", df["time"][start], df["time"][end],
@@ -166,7 +320,7 @@ def check_glucose_range(series: PatientTimeSeries) -> List[Flag]:
             f"Low glucose for {duration_minutes(df, start, end)} min (lowest {lowest:.0f} mg/dL)",
             lowest,
         ))
-    for start, end in runs(df["glucose"] > GLUCOSE_HIGH, df):
+    for start, end in runs(is_high(df["glucose"]), df, min_len=1):
         highest = df["glucose"].iloc[start:end + 1].max()
         flags.append(Flag(
             "glucose_range", df["time"][start], df["time"][end],
@@ -177,29 +331,53 @@ def check_glucose_range(series: PatientTimeSeries) -> List[Flag]:
     return flags
 
 
+def check_time_out_of_range(series: PatientTimeSeries) -> List[Flag]:
+    """One flag per full day with how long glucose was outside 70-180. Info
+    when the day met the consensus targets, warning when it missed one,
+    critical when too much of it was very low or very high."""
+    df, flags = series.df, []
+    full_day = 0.8 * 24 * 60 / STEP_MINUTES
+    for date, day in df.groupby("date"):
+        readings = day["glucose"].notna().sum()
+        if readings < full_day:
+            continue
+        pct = glucose_bands(day["glucose"])
+        minutes = {band: p / 100 * readings * STEP_MINUTES for band, p in pct.items()}
+        outside = minutes["low"] + minutes["high"]
+        missed = [b for b, limit in TIME_OUT_OF_RANGE_LIMITS.items() if pct[b] > limit]
+        if {"very_low", "very_high"} & set(missed):
+            severity = CRITICAL
+        else:
+            severity = WARNING if missed else INFO
+        note = ("; over target for " + ", ".join(
+            f"{b.replace('_', ' ')} ({pct[b]:.0f}% vs max {TIME_OUT_OF_RANGE_LIMITS[b]}%)"
+            for b in missed)) if missed else "; within targets"
+        flags.append(Flag(
+            "time_out_of_range", day["time"].iloc[0], day["time"].iloc[-1], severity,
+            f"Outside {GLUCOSE_LOW}-{GLUCOSE_HIGH} mg/dL for {hours_minutes(outside)} on {date} "
+            f"(low {hours_minutes(minutes['low'])}, high {hours_minutes(minutes['high'])}; "
+            f"in range {pct['in_range']:.0f}%){note}",
+            outside, daily=True,
+        ))
+    return flags
+
+
 def check_fasting_glucose(series: PatientTimeSeries) -> List[Flag]:
     """Days whose fasting glucose (4+ h since carbs) sits outside 80-130 mg/dL."""
-    df = series.df
-    fasting = df[df["minutes_since_carbs"] >= FASTING_HOURS * 60]
-    daily = fasting.groupby("date")["glucose"].agg(["median", "count"])
-    daily = daily[daily["count"] >= 12]          # need at least 1 h of fasting data
-    if daily.empty:
-        return []
-    usual = daily["median"].median()
-
-    flags = []
+    df, flags = series.df, []
+    usual = series.baselines.fasting_usual
     low, high = FASTING_TARGET
-    for date, row in daily.iterrows():
-        if low <= row["median"] <= high:
+    for date, median in fasting_days(df).items():
+        if low <= median <= high:
             continue
         day = df[df["date"] == date]
-        direction = "high" if row["median"] > high else "low"
+        direction = "high" if median > high else "low"
         flags.append(Flag(
             "fasting_glucose", day["time"].iloc[0], day["time"].iloc[-1],
-            CRITICAL if row["median"] > GLUCOSE_HIGH or row["median"] < GLUCOSE_LOW else WARNING,
-            f"Fasting glucose {direction} on {date}: {row['median']:.0f} mg/dL "
-            f"(target {low}-{high}, your usual {usual:.0f})",
-            row["median"],
+            CRITICAL if median > GLUCOSE_HIGH or median < GLUCOSE_LOW else WARNING,
+            f"Fasting glucose {direction} on {date}: {median:.0f} mg/dL "
+            f"(target {low}-{high}" + (f", your usual {usual:.0f})" if usual is not None else ")"),
+            median, daily=True,
         ))
     return flags
 
@@ -267,64 +445,76 @@ def check_rapid_change(series: PatientTimeSeries) -> List[Flag]:
 
 
 def check_cardiovascular(series: PatientTimeSeries) -> List[Flag]:
-    """Heart rate well above the patient's own resting baseline while not moving.
-    Raised to a warning when it happens during a low (a common hypo symptom)."""
+    """Heart rate well above the patient's own resting baseline while not moving
+    (the standard 100 bpm limit until a baseline is learned). Raised to a
+    warning when it happens during a low (a common hypo symptom)."""
     df, flags = series.df, []
     resting = df["steps"] == 0
-    if resting.sum() < 100:
-        return []
-    usual, _, upper = robust_range(df.loc[resting, "heart_rate"])
+    usual, upper = series.baselines.resting_hr
+    compared_to = f"your usual {usual:.0f}" if usual is not None else f"standard limit {upper:.0f}"
 
     for start, end in runs(resting & (df["heart_rate"] > upper), df):
         part = df.iloc[start:end + 1]
-        during_low = (part["glucose"] < GLUCOSE_LOW).any()
+        during_low = is_low(part["glucose"]).any()
         reason = " during low glucose - possible hypo response" if during_low else ""
         flags.append(Flag(
             "cardiovascular", df["time"][start], df["time"][end],
             WARNING if during_low else INFO,
             f"Resting heart rate {part['heart_rate'].max():.0f} bpm "
-            f"(your usual {usual:.0f}){reason}",
+            f"({compared_to}){reason}",
             part["heart_rate"].max(),
         ))
     return flags
 
 
 def check_activity(series: PatientTimeSeries) -> List[Flag]:
-    """High-activity stretches (calories burned above the personal range). Raised to
-    a warning when insulin was given in the last 3 h and glucose is falling -
-    exercise plus insulin on board is the classic setup for a low."""
+    """High-activity stretches (calories burned above the personal range), with
+    what glucose did during and in the hour after, so the dashboard can tie
+    activity to glucose. Raised to a warning when insulin was given in the last
+    3 h and glucose is falling - exercise plus insulin on board is the classic
+    setup for a low. Waits for a day of data to learn what "usual" is."""
     df, flags = series.df, []
-    _, _, upper = robust_range(df["calories"])
+    upper = series.baselines.calories_upper
+    after = pd.Timedelta(hours=1)
 
     # 30 min minimum - short bursts (walking to a meeting) aren't worth a flag
-    for start, end in runs(df["calories"] > upper, df, min_len=6):
+    for start, end in runs(df["calories"] > upper, df, min_len=6) if upper is not None else []:
         part = df.iloc[start:end + 1]
         recent_bolus = part["minutes_since_bolus"].iloc[0] <= BOLUS_LOOKBACK_HOURS * 60
         falling = part["glucose_rate"].mean() < -1 or part["glucose"].iloc[-1] < 100
         risky = recent_bolus and falling
+
+        glucose_note = ""
+        g = part["glucose"].dropna()
+        if not g.empty:
+            glucose_note = f"; glucose {g.iloc[0]:.0f} -> {g.iloc[-1]:.0f} mg/dL"
+            t_end = df["time"][end]
+            following = df.loc[(df["time"] > t_end) & (df["time"] <= t_end + after), "glucose"]
+            if following.notna().any():
+                glucose_note += f", lowest {following.min():.0f} in the hour after"
+
         flags.append(Flag(
             "activity", df["time"][start], df["time"][end],
             WARNING if risky else INFO,
             f"High activity for {duration_minutes(df, start, end)} min "
-            f"({part['calories'].sum():.0f} kcal)"
+            f"({part['calories'].sum():.0f} kcal){glucose_note}"
             + ("; recent bolus and glucose dropping - low risk" if risky else ""),
             part["calories"].sum(),
         ))
 
-    # Whole days that were unusually active or inactive (full days only)
-    daily = df.groupby("date")["calories"].agg(["sum", "count"])
-    daily = daily[daily["count"] >= 0.8 * 24 * 60 / STEP_MINUTES]
-    if len(daily) >= 5:
-        usual, low, high = robust_range(daily["sum"], k=2.0)
-        for date, row in daily.iterrows():
-            if low <= row["sum"] <= high:
+    # Whole days that were unusually active or inactive (full days only, once
+    # there are enough days to know what a usual day looks like)
+    if series.baselines.daily_calories is not None:
+        usual, low, high = series.baselines.daily_calories
+        for date, total in full_day_calories(df).items():
+            if low <= total <= high:
                 continue
             day = df[df["date"] == date]
-            word = "Low" if row["sum"] < low else "High"
+            word = "Low" if total < low else "High"
             flags.append(Flag(
                 "activity", day["time"].iloc[0], day["time"].iloc[-1], INFO,
-                f"{word} activity day: {row['sum']:.0f} kcal (your usual {usual:.0f})",
-                row["sum"],
+                f"{word} activity day: {total:.0f} kcal (your usual {usual:.0f})",
+                total, daily=True,
             ))
     return flags
 
@@ -332,27 +522,30 @@ def check_activity(series: PatientTimeSeries) -> List[Flag]:
 def check_insulin_timing(series: PatientTimeSeries) -> List[Flag]:
     """The proposal's "bolus in the last 3 hours" check, applied where it matters:
     a high with no bolus in the last 3 h (possibly missed), and a low within 3 h
-    of a bolus (possibly too much)."""
+    of a bolus (possibly too much). Highs before the patient's first recorded
+    bolus aren't judged - until then we don't know their insulin routine."""
     df, flags = series.df, []
-    if not (df["bolus_volume_delivered"] > 0).any():
-        return [Flag("insulin_timing", df["time"].iloc[0], df["time"].iloc[-1], INFO,
+    if df.empty:
+        return []
+    if not series.has_bolus:
+        return [Flag("insulin_timing", series.history_start, df["time"].iloc[-1], INFO,
                      "No bolus insulin recorded for this patient - insulin checks skipped")]
 
     lookback = BOLUS_LOOKBACK_HOURS * 60
     # Can't say "no bolus in the last 3 h" until there are 3 h of history to look at
-    history_starts = df["time"].iloc[0] + pd.Timedelta(minutes=lookback)
-    for start, end in runs(df["glucose"] > GLUCOSE_HIGH, df, min_len=6):
+    history_starts = series.history_start + pd.Timedelta(minutes=lookback)
+    for start, end in runs(is_high(df["glucose"]), df, min_len=6):
         since = df["minutes_since_bolus"][start]
-        if df["time"][start] < history_starts:
+        if df["time"][start] < history_starts or pd.isna(since):
             continue
-        if pd.isna(since) or since > lookback:
+        if since > lookback:
             flags.append(Flag(
                 "insulin_timing", df["time"][start], df["time"][end], WARNING,
                 f"High glucose for {duration_minutes(df, start, end)} min with no bolus "
                 f"in the previous {BOLUS_LOOKBACK_HOURS} h - possible missed or late bolus",
                 df["glucose"].iloc[start:end + 1].max(),
             ))
-    for start, end in runs(df["glucose"] < GLUCOSE_LOW, df):
+    for start, end in runs(is_low(df["glucose"]), df):
         since = df["minutes_since_bolus"][start]
         if not pd.isna(since) and since <= lookback:
             flags.append(Flag(
@@ -367,37 +560,13 @@ def check_insulin_resistance(series: PatientTimeSeries) -> List[Flag]:
     """Estimates how much 1 unit of insulin lowers glucose (insulin sensitivity
     factor) from correction boluses - boluses with no carbs nearby and no other
     bolus in the next 3 h. Flags corrections that worked far less than usual,
-    which is what rising insulin resistance looks like in the data."""
-    df = series.df
-    times = df["time"].to_numpy()
-    glucose = df["glucose"].to_numpy(float)
-    carb_times = df.loc[df["carb_input"] > 0, "time"].to_numpy()
-    bolus_idx = np.flatnonzero(df["bolus_volume_delivered"].to_numpy() > 0)
-    bolus_times = times[bolus_idx]
-    three_h = np.timedelta64(3, "h")
-
-    corrections = []
-    for i in bolus_idx:
-        t0, units = times[i], df["bolus_volume_delivered"][i]
-        if units < 0.5 or glucose[i] <= 150:
-            continue
-        carbs_near = (carb_times >= t0 - np.timedelta64(1, "h")) & (carb_times <= t0 + three_h)
-        other_bolus = (bolus_times > t0) & (bolus_times <= t0 + three_h)
-        if carbs_near.any() or other_bolus.any():
-            continue
-        j = np.searchsorted(times, t0 + three_h)
-        if j >= len(times) or times[j] - (t0 + three_h) > np.timedelta64(10, "m"):
-            continue                              # no reading ~3 h later
-        corrections.append((i, j, (glucose[i] - glucose[j]) / units))
-
-    if len(corrections) < 3:
+    which is what rising insulin resistance looks like in the data. Needs 3
+    corrections in the history before it knows the patient's usual."""
+    df, flags = series.df, []
+    usual = series.baselines.isf_usual
+    if usual is None:
         return []
-    usual = float(np.median([isf for _, _, isf in corrections]))
-    if usual <= 0:
-        return []
-
-    flags = []
-    for i, j, isf in corrections:
+    for i, j, isf in find_corrections(df):
         if isf < 0.5 * usual:
             effect = (f"lowered glucose only {isf:.0f} mg/dL per unit" if isf > 0
                       else f"was followed by glucose rising {-isf * df['bolus_volume_delivered'][i]:.0f} mg/dL")
@@ -412,6 +581,7 @@ def check_insulin_resistance(series: PatientTimeSeries) -> List[Flag]:
 
 ALL_CHECKS = [
     check_glucose_range,
+    check_time_out_of_range,
     check_fasting_glucose,
     check_postprandial_spikes,
     check_rapid_change,
@@ -450,9 +620,152 @@ def summarize_relationships(series: PatientTimeSeries) -> dict:
     }
 
 
+# ---- Live mode -------------------------------------------------------------
+
+# How long after a flag's end later data can still change it: the after-meal
+# check looks 2 h past the meal, and activity flags report the hour after.
+SETTLE = {"postprandial_spikes": pd.Timedelta(hours=POSTPRANDIAL_HOURS),
+          "activity": pd.Timedelta(hours=1)}
+
+
+def is_final(flag: Flag, now: Optional[pd.Timestamp]) -> bool:
+    """True once data up to `now` can no longer change this flag: the event has
+    ended (plus any look-ahead the check needs), or for a daily flag, the day is
+    over."""
+    if now is None:
+        return False
+    if flag.daily:
+        return flag.start.date() < now.date()
+    return flag.end + SETTLE.get(flag.check, pd.Timedelta(0)) < now
+
+
+class PatientMonitor:
+    """Flags one patient's data as it arrives. Call add() with each new reading
+    (or a chunk of readings); it returns only flags that are new and final, so
+    nothing is ever reported twice. Events still in progress are available from
+    ongoing(), and finish() returns whatever is still open when the data stops.
+
+    Feeding a whole file in one add() + finish() gives the same flags as batch
+    mode. Fed a little at a time, personal baselines are re-learned from all the
+    data seen so far at the start of each new day - a brand-new user starts on
+    the new-user defaults in Baselines.
+    """
+
+    RECENT = pd.Timedelta(days=3)   # context kept before anything that can still change
+    # Checks whose personal baseline can shift when it is re-learned, which can
+    # stretch an event that was already reported - those aren't reported again
+    RESHAPED_BY_BASELINE = {"activity", "cardiovascular"}
+
+    def __init__(self, patient_id: str, baselines: Optional[Baselines] = None):
+        self.patient_id = patient_id
+        self.learn_baselines = baselines is None   # fixed baselines are mainly for testing
+        self.baselines = baselines or Baselines()
+        self.now: Optional[pd.Timestamp] = None    # time of the latest reading
+        self._history: List[pd.DataFrame] = []     # everything so far, for re-learning
+        self._recent = pd.DataFrame()
+        self._bolus_times: List[pd.Timestamp] = []
+        self._carb_times: List[pd.Timestamp] = []
+        self._first: Optional[pd.Timestamp] = None
+        self._open: List[Flag] = []
+        self._reported: List[Flag] = []            # recently reported, to avoid repeats
+
+    def add(self, rows: pd.DataFrame) -> List[Flag]:
+        rows = rows.copy()
+        rows["time"] = pd.to_datetime(rows["time"])
+        rows = rows.sort_values("time")
+        if self.now is not None:
+            rows = rows[rows["time"] > self.now]   # drop repeats and late arrivals
+        if rows.empty:
+            return []
+
+        previous, self.now = self.now, rows["time"].iloc[-1]
+        if self._first is None:
+            self._first = rows["time"].iloc[0]
+        self._history.append(rows)
+        self._bolus_times += list(rows.loc[rows["bolus_volume_delivered"] > 0, "time"])
+        self._carb_times += list(rows.loc[rows["carb_input"] > 0, "time"])
+        # Re-check everything that wasn't final last time (events still going,
+        # however long they've lasted), with RECENT of context before it
+        recent = pd.concat([self._recent, rows]) if not self._recent.empty else rows
+        if previous is not None:
+            keep_from = min([previous - self.RECENT] + [f.start - self.RECENT for f in self._open])
+            recent = recent[recent["time"] >= keep_from]
+        self._recent = recent.reset_index(drop=True)
+
+        if self.learn_baselines and (previous is None or self.now.date() != previous.date()):
+            history = pd.concat(self._history, ignore_index=True)
+            self._history = [history]
+            self.baselines = compute_baselines(prepare(history))
+
+        flags = self._check_recent()
+        self._open = [f for f in flags if not is_final(f, self.now)]
+        return self._report([f for f in flags if is_final(f, self.now) and not is_final(f, previous)])
+
+    def ongoing(self) -> List[Flag]:
+        """Events happening right now (e.g. "high for 25 min so far")."""
+        return [f for f in self._open if not f.daily and f.end == self.now]
+
+    def finish(self) -> List[Flag]:
+        """The data has stopped - return the flags that were still open."""
+        flags, self._open = self._open, []
+        return self._report(flags)
+
+    def _report(self, flags: List[Flag]) -> List[Flag]:
+        """Drop anything already reported, and remember what goes out."""
+        new = []
+        for f in flags:
+            repeat = any(
+                r.check == f.check and r.daily == f.daily and (
+                    r.start == f.start or
+                    (f.check in self.RESHAPED_BY_BASELINE and r.start <= f.end and f.start <= r.end))
+                for r in self._reported)
+            if not repeat:
+                new.append(f)
+        cutoff = self.now - 2 * self.RECENT
+        self._reported = [r for r in self._reported if r.end >= cutoff] + new
+        return new
+
+    def _check_recent(self) -> List[Flag]:
+        window = self._recent
+        t0 = window["time"].iloc[0]
+        series = PatientTimeSeries(
+            self.patient_id,
+            prepare(window, last_before(self._bolus_times, t0), last_before(self._carb_times, t0)),
+            baselines=self.baselines, history_start=self._first,
+            has_bolus=bool(self._bolus_times),
+        )
+        return run_all_checks(series)
+
+
+def last_before(times: List[pd.Timestamp], t: pd.Timestamp) -> Optional[pd.Timestamp]:
+    i = bisect.bisect_left(times, t)
+    return times[i - 1] if i else None
+
+
+def flag_file(path: Path, live_step: Optional[int] = None) -> Tuple[PatientTimeSeries, List[Flag]]:
+    """All flags for one patient file - in one go, or replayed `live_step`
+    readings at a time through a PatientMonitor as if it were arriving live."""
+    series = PatientTimeSeries.from_csv(path)
+    if live_step is None:
+        return series, run_all_checks(series)
+    raw = pd.read_csv(path, sep=SEPARATOR)
+    raw["time"] = pd.to_datetime(raw["time"])
+    raw = raw.sort_values("time").reset_index(drop=True)
+    monitor, flags = PatientMonitor(path.stem), []
+    for i in range(0, len(raw), live_step):
+        flags += monitor.add(raw.iloc[i:i + live_step])
+    flags += monitor.finish()
+    return series, sorted(flags, key=lambda f: f.start)
+
+
 def main() -> None:
-    input_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else INPUT_DIR
-    output_csv = Path(sys.argv[2]) if len(sys.argv) > 2 else OUTPUT_CSV
+    parser = argparse.ArgumentParser(description="Flag CGM + wearable data.")
+    parser.add_argument("input_dir", nargs="?", type=Path, default=INPUT_DIR)
+    parser.add_argument("output_dir", nargs="?", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--live", nargs="?", type=int, const=1, metavar="N",
+                        help="replay each file as live data, N readings per update (default 1)")
+    args = parser.parse_args()
+    input_dir, output_dir = args.input_dir, args.output_dir
 
     files = sorted(input_dir.glob("*.csv"))
     if not files:
@@ -461,17 +774,22 @@ def main() -> None:
 
     rows, summary = [], []
     for path in files:
-        series = PatientTimeSeries.from_csv(path)
-        flags = run_all_checks(series)
+        if args.live:
+            print(f"Replaying {path.stem} live, {args.live} reading(s) per update...")
+        series, flags = flag_file(path, args.live)
         for f in flags:
             rows.append({"patient": series.patient_id, "check": f.check,
                          "severity": SEVERITY_NAMES[f.severity], "start": f.start,
                          "end": f.end, "value": f.value, "message": f.message})
         counts = pd.Series([f.check for f in flags], dtype=str).value_counts()
+        bands = glucose_bands(series.df["glucose"])
         summary.append({
             "patient": series.patient_id,
             "days": round(series.days, 1),
             "score": compute_composite_score(flags, series.days),
+            "pct_low": round(bands["low"], 1),
+            "pct_in_range": round(bands["in_range"], 1),
+            "pct_high": round(bands["high"], 1),
             "critical": sum(f.severity == CRITICAL for f in flags),
             "warning": sum(f.severity == WARNING for f in flags),
             "info": sum(f.severity == INFO for f in flags),
@@ -480,11 +798,22 @@ def main() -> None:
             **{k: round(v, 2) for k, v in summarize_relationships(series).items()},
         })
 
-    output_csv.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows).to_csv(output_csv, sep=SEPARATOR, index=False)
-    with pd.option_context("display.width", 250, "display.max_columns", 30):
-        print(pd.DataFrame(summary).to_string(index=False))
-    print(f"\n{len(rows)} flags written to {output_csv}")
+    # One CSV per check, so each kind of flag can be loaded on its own
+    output_dir.mkdir(parents=True, exist_ok=True)
+    columns = ["patient", "check", "severity", "start", "end", "value", "message"]
+    all_flags = pd.DataFrame(rows, columns=columns)
+    for check in ALL_CHECKS:
+        name = check.__name__.replace("check_", "")
+        part = all_flags[all_flags["check"] == name]
+        part.to_csv(output_dir / f"{name}.csv", sep=SEPARATOR, index=False)
+        print(f"{len(part):6d} flags -> {output_dir / (name + '.csv')}")
+
+    summary = pd.DataFrame(summary)
+    summary.to_csv(output_dir / "summary.csv", sep=SEPARATOR, index=False)
+    with pd.option_context("display.width", 250, "display.max_columns", 40):
+        print()
+        print(summary.to_string(index=False))
+    print(f"\n{len(rows)} flags total, summary -> {output_dir / 'summary.csv'}")
 
 
 if __name__ == "__main__":
