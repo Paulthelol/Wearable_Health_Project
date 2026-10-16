@@ -95,7 +95,7 @@ def process_directory(input_dir, output_dir, reports_dir=REPORTS_DIR):
             file_issues = []
             result = assign_segments(df, TARGET_COLUMN, MAX_GAP, TIME_COLUMN,
                                      DATETIME_FORMAT, RETURNED_COLUMNS, path.name, file_issues)
-            result.to_csv(output_dir / path.name, sep=DELIMITER, index=False)
+            result.to_csv(output_dir / f"{path.stem}_segmented.csv", sep=DELIMITER, index=False)
             issues.extend(file_issues)
             dropped = sum(item["action"].startswith("dropped") for item in file_issues)
             summary.append((path.name, "saved", len(df), len(result), dropped,

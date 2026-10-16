@@ -189,7 +189,11 @@ def read_export(path):
         elif schema == "legacy" and len(row) == 18 and last:
             reason = "Missing named final field"
         elif schema == "legacy" and not last and len(row) >= 19 and row[18].strip():
-            reason = "Nonempty unnamed final field"
+            # Recover genuine records with unexpected clock metadata, not header fragments.
+            if not row[0].strip() or pd.isna(parse_timestamp(row[1])):
+                reason = "Nonempty unnamed final field without valid record ID/timestamp"
+            else:
+                reason = None
         else:
             reason = None
         if reason:
@@ -207,7 +211,7 @@ def read_export(path):
         else:
 
             # LibreLink has device/serial columns but no record ID or clock-change fields.
-
+            
             record = dict.fromkeys(COLUMN_NAMES, "")
             mapping = {
                 "timestamp": 2, "record_type": 3,
@@ -228,12 +232,15 @@ def read_export(path):
             participant_id=participant_id, source_file=path.name,
             source_line=line_number, carbohydrate_unit=carbohydrate_unit,
             original_timestamp=record["timestamp"],
+            unexpected_final_field=(
+                row[18] if schema == "legacy" and not last and row[18] else ""
+            ),
         )
         accepted.append(record)
     columns = COLUMN_NAMES + [
         "carbs_grams_original", "carbs_portions_original",
         "participant_id", "source_file", "source_line",
-        "carbohydrate_unit", "original_timestamp",
+        "carbohydrate_unit", "original_timestamp", "unexpected_final_field",
     ]
     return pd.DataFrame(accepted, columns=columns), rejected, delimiter, carbohydrate_unit, participant_id
 
@@ -258,9 +265,9 @@ def normalize_values(frame, filename):
         values = pd.to_numeric(raw.str.replace(",", ".", regex=False), errors="coerce")
         frame[f"{column}_invalid_numeric"] = raw.ne("") & values.isna()
         frame[column] = values
-
+    
     # Do not guess a conversion factor between carbohydrate portions and grams.
-
+    
     frame["carbohydrates_grams"] = frame["carbs_grams_original"]
     frame["carbohydrates_portions"] = frame["carbs_portions_original"]
     return frame
@@ -278,6 +285,9 @@ def collect_quality_issues(frame):
         def add(field, issue, original, normalized=""):
             issues.append({**context, "field": field, "issue": issue,
                            "original_value": original, "normalized_value": normalized})
+        if row["unexpected_final_field"]:
+            add("updated_timestamp", "unexpected_final_field",
+                row["unexpected_final_field"], row["updated_timestamp"])
         if row["invalid_timestamp"]:
             add("timestamp", "invalid_timestamp", row["original_timestamp"])
         if row["outside_filename_dates"]:
@@ -306,7 +316,9 @@ def collapse_timestamp_rows(frame):
     Collapse matching timestamps, taking a vectorized path for unique rows.
     """
     keys = ["participant_id", "timestamp"]
+    
     # Missing timestamps are never collapsed together.
+    
     duplicate = frame["timestamp"].notna() & frame.duplicated(keys, keep=False)
     singles = frame.loc[~duplicate].copy()
     singles["glucose"] = singles["scanned_glucose_mg_dl"].combine_first(
@@ -524,21 +536,21 @@ def main():
         print(f"{path.name}: {report['accepted_rows']} accepted, {report['rejected_rows']} rejected ({report['processing_seconds']:.2f}s)", flush=True)
     if frames:
         pd.concat(frames, ignore_index=True).to_csv(
-            reports_dir / "all_patients.csv", index=False,
+            reports_dir / "hupa_combined_normalized.csv", index=False,
             date_format=OUTPUT_DATE_FORMAT,
         )
-
+    
     # Keep detailed row-level audit records in their own CSV files.
-
+    
     pd.DataFrame(rejected_rows, columns=REJECTED_COLUMNS).to_csv(
         reports_dir / "rejected_rows.csv", index=False,
     )
     pd.DataFrame(quality_issues, columns=ISSUE_COLUMNS).to_csv(
         reports_dir / "quality_issues.csv", index=False,
     )
-
+    
     # The text report contains summaries and detailed conflict resolutions.
-
+    
     for obsolete_name in ("normalization_report.csv", "conflicting_values.csv"):
         (reports_dir / obsolete_name).unlink(missing_ok=True)
     write_text_report(
