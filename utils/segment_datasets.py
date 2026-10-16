@@ -17,7 +17,9 @@ ISSUE_COLUMNS = ["source_file", "csv_row", "timestamp", "glucose", "issue", "act
 
 def assign_segments(df, target_col, max_gap, time_col, datetime_format, returned_columns,
                     source_file="", issues=None):
-    """Validate rows, log problems, and segment consecutive valid glucose readings."""
+    """
+    Validate rows, log problems, and segment consecutive valid glucose readings.
+    """
     df = df.copy().reset_index(drop=True)
     issues = issues if issues is not None else []
     gap_limit = pd.Timedelta(max_gap)
@@ -25,6 +27,7 @@ def assign_segments(df, target_col, max_gap, time_col, datetime_format, returned
         raise ValueError("MAX_GAP must be a positive duration.")
 
     # Preserve original values and CSV row numbers for reporting.
+
     df["_csv_row"] = df.index + 2
     df["_raw_time"] = df[time_col]
     df["_raw_glucose"] = df[target_col]
@@ -51,11 +54,13 @@ def assign_segments(df, target_col, max_gap, time_col, datetime_format, returned
     df[target_col] = numeric.loc[df.index]
 
     # Duplicate timestamps are ambiguous; keep the first source row and log others.
+
     duplicates = df[time_col].duplicated(keep="first")
     log(duplicates, "duplicate_timestamp", "dropped (first occurrence retained)")
     df = df.loc[~duplicates].sort_values(time_col).reset_index(drop=True)
 
     # Missing glucose is allowed, but does not count as a glucose measurement.
+
     valid = df[target_col].notna()
     previous_glucose_time = df[time_col].where(valid).ffill().shift()
     elapsed = df[time_col] - previous_glucose_time
@@ -67,7 +72,9 @@ def assign_segments(df, target_col, max_gap, time_col, datetime_format, returned
 
 
 def process_directory(input_dir, output_dir, reports_dir=REPORTS_DIR):
-    """Process each CSV independently and save detailed and summary audit reports."""
+    """
+    Process each CSV independently and save detailed and summary audit reports.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
     reports_dir.mkdir(parents=True, exist_ok=True)
     csv_files = sorted(input_dir.glob("*.csv"))
