@@ -42,7 +42,7 @@ import argparse
 import bisect
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -81,6 +81,23 @@ MIN_RESTING_READINGS = 100       # ~8 h of still readings before learning restin
 READINGS_PER_DAY = 24 * 60 // STEP_MINUTES
 MIN_BASELINE_DAYS = 5            # full days needed before "unusual activity day" flags
 
+# The 0/1 columns each check writes to its CSV (after the common columns:
+# patient, severity, start, end, duration_min, value). A column is 1 when that
+# condition holds for the flag, otherwise 0.
+CHECK_COLUMNS = {
+    "glucose_range": ["low", "high", "critical"],
+    "time_out_of_range": ["very_low_exceeded", "low_exceeded", "high_exceeded",
+                          "very_high_exceeded", "within_targets"],
+    "fasting_glucose": ["high", "low", "critical"],
+    "postprandial_spikes": ["no_bolus_near_meal", "critical"],
+    "rapid_change": ["falling", "rising", "very_fast", "heading_low"],
+    "cardiovascular": ["during_low_glucose"],
+    "activity": ["high_activity_stretch", "recent_bolus", "glucose_falling", "low_risk",
+                 "low_activity_day", "high_activity_day"],
+    "insulin_timing": ["no_bolus_recorded", "missed_bolus", "low_after_bolus"],
+    "insulin_resistance": ["no_effect_or_rise"],
+}
+
 INFO, WARNING, CRITICAL = 1, 2, 3
 SEVERITY_NAMES = {INFO: "info", WARNING: "warning", CRITICAL: "critical"}
 SEVERITY_WEIGHTS = {INFO: 1, WARNING: 3, CRITICAL: 6}
@@ -93,9 +110,13 @@ class Flag:
     start: pd.Timestamp
     end: pd.Timestamp
     severity: int
-    message: str
+    details: Dict[str, int]      # 0/1 columns for this check (see CHECK_COLUMNS)
     value: Optional[float] = None
     daily: bool = False          # covers a whole day (only final once the day is over)
+
+    @property
+    def duration_min(self) -> int:
+        return int((self.end - self.start).total_seconds() / 60) + STEP_MINUTES
 
 
 @dataclass
@@ -314,18 +335,20 @@ def check_glucose_range(series: PatientTimeSeries) -> List[Flag]:
     df, flags = series.df, []
     for start, end in runs(is_low(df["glucose"]), df, min_len=1):
         lowest = df["glucose"].iloc[start:end + 1].min()
+        critical = lowest < GLUCOSE_VERY_LOW
         flags.append(Flag(
             "glucose_range", df["time"][start], df["time"][end],
-            CRITICAL if lowest < GLUCOSE_VERY_LOW else WARNING,
-            f"Low glucose for {duration_minutes(df, start, end)} min (lowest {lowest:.0f} mg/dL)",
+            CRITICAL if critical else WARNING,
+            {"low": 1, "high": 0, "critical": int(critical)},
             lowest,
         ))
     for start, end in runs(is_high(df["glucose"]), df, min_len=1):
         highest = df["glucose"].iloc[start:end + 1].max()
+        critical = highest > GLUCOSE_VERY_HIGH
         flags.append(Flag(
             "glucose_range", df["time"][start], df["time"][end],
-            CRITICAL if highest > GLUCOSE_VERY_HIGH else WARNING,
-            f"High glucose for {duration_minutes(df, start, end)} min (highest {highest:.0f} mg/dL)",
+            CRITICAL if critical else WARNING,
+            {"low": 0, "high": 1, "critical": int(critical)},
             highest,
         ))
     return flags
@@ -349,15 +372,11 @@ def check_time_out_of_range(series: PatientTimeSeries) -> List[Flag]:
             severity = CRITICAL
         else:
             severity = WARNING if missed else INFO
-        note = ("; over target for " + ", ".join(
-            f"{b.replace('_', ' ')} ({pct[b]:.0f}% vs max {TIME_OUT_OF_RANGE_LIMITS[b]}%)"
-            for b in missed)) if missed else "; within targets"
+        details = {f"{b}_exceeded": int(b in missed) for b in TIME_OUT_OF_RANGE_LIMITS}
+        details["within_targets"] = int(not missed)
         flags.append(Flag(
             "time_out_of_range", day["time"].iloc[0], day["time"].iloc[-1], severity,
-            f"Outside {GLUCOSE_LOW}-{GLUCOSE_HIGH} mg/dL for {hours_minutes(outside)} on {date} "
-            f"(low {hours_minutes(minutes['low'])}, high {hours_minutes(minutes['high'])}; "
-            f"in range {pct['in_range']:.0f}%){note}",
-            outside, daily=True,
+            details, outside, daily=True,
         ))
     return flags
 
@@ -365,18 +384,16 @@ def check_time_out_of_range(series: PatientTimeSeries) -> List[Flag]:
 def check_fasting_glucose(series: PatientTimeSeries) -> List[Flag]:
     """Days whose fasting glucose (4+ h since carbs) sits outside 80-130 mg/dL."""
     df, flags = series.df, []
-    usual = series.baselines.fasting_usual
     low, high = FASTING_TARGET
     for date, median in fasting_days(df).items():
         if low <= median <= high:
             continue
         day = df[df["date"] == date]
-        direction = "high" if median > high else "low"
+        critical = median > GLUCOSE_HIGH or median < GLUCOSE_LOW
         flags.append(Flag(
             "fasting_glucose", day["time"].iloc[0], day["time"].iloc[-1],
-            CRITICAL if median > GLUCOSE_HIGH or median < GLUCOSE_LOW else WARNING,
-            f"Fasting glucose {direction} on {date}: {median:.0f} mg/dL "
-            f"(target {low}-{high}" + (f", your usual {usual:.0f})" if usual is not None else ")"),
+            CRITICAL if critical else WARNING,
+            {"high": int(median > high), "low": int(median < low), "critical": int(critical)},
             median, daily=True,
         ))
     return flags
@@ -408,12 +425,11 @@ def check_postprandial_spikes(series: PatientTimeSeries) -> List[Flag]:
             continue
 
         near = np.abs(bolus_times - t0) <= np.timedelta64(30, "m")
-        note = "" if near.any() else "; no bolus within 30 min of the meal"
+        critical = peak > GLUCOSE_VERY_HIGH
         flags.append(Flag(
             "postprandial_spikes", df["time"][i], df["time"][peak_pos],
-            CRITICAL if peak > GLUCOSE_VERY_HIGH else WARNING,
-            f"Glucose rose {rise:.0f} mg/dL to {peak:.0f} after "
-            f"{df['carb_input'][i]:.0f} g carbs{note}",
+            CRITICAL if critical else WARNING,
+            {"no_bolus_near_meal": int(not near.any()), "critical": int(critical)},
             rise,
         ))
     return flags
@@ -430,15 +446,15 @@ def check_rapid_change(series: PatientTimeSeries) -> List[Flag]:
             part = rate.iloc[start:end + 1]
             fastest = part.min() if direction == "falling" else part.max()
             very_fast = abs(fastest) > VERY_RAPID_RATE
+            heading_low = direction == "falling" and df["glucose"][end] < 100
             if direction == "falling":
-                heading_low = df["glucose"][end] < 100
                 severity = CRITICAL if very_fast or heading_low else WARNING
             else:
                 severity = WARNING if very_fast else INFO
             flags.append(Flag(
                 "rapid_change", df["time"][start], df["time"][end], severity,
-                f"Glucose {direction} fast: {fastest:+.1f} mg/dL per min "
-                f"(now {df['glucose'][end]:.0f} mg/dL)",
+                {"falling": int(direction == "falling"), "rising": int(direction == "rising"),
+                 "very_fast": int(very_fast), "heading_low": int(heading_low)},
                 fastest,
             ))
     return flags
@@ -450,18 +466,15 @@ def check_cardiovascular(series: PatientTimeSeries) -> List[Flag]:
     warning when it happens during a low (a common hypo symptom)."""
     df, flags = series.df, []
     resting = df["steps"] == 0
-    usual, upper = series.baselines.resting_hr
-    compared_to = f"your usual {usual:.0f}" if usual is not None else f"standard limit {upper:.0f}"
+    _, upper = series.baselines.resting_hr
 
     for start, end in runs(resting & (df["heart_rate"] > upper), df):
         part = df.iloc[start:end + 1]
-        during_low = is_low(part["glucose"]).any()
-        reason = " during low glucose - possible hypo response" if during_low else ""
+        during_low = bool(is_low(part["glucose"]).any())
         flags.append(Flag(
             "cardiovascular", df["time"][start], df["time"][end],
             WARNING if during_low else INFO,
-            f"Resting heart rate {part['heart_rate'].max():.0f} bpm "
-            f"({compared_to}){reason}",
+            {"during_low_glucose": int(during_low)},
             part["heart_rate"].max(),
         ))
     return flags
@@ -484,36 +497,28 @@ def check_activity(series: PatientTimeSeries) -> List[Flag]:
         falling = part["glucose_rate"].mean() < -1 or part["glucose"].iloc[-1] < 100
         risky = recent_bolus and falling
 
-        glucose_note = ""
-        g = part["glucose"].dropna()
-        if not g.empty:
-            glucose_note = f"; glucose {g.iloc[0]:.0f} -> {g.iloc[-1]:.0f} mg/dL"
-            t_end = df["time"][end]
-            following = df.loc[(df["time"] > t_end) & (df["time"] <= t_end + after), "glucose"]
-            if following.notna().any():
-                glucose_note += f", lowest {following.min():.0f} in the hour after"
-
         flags.append(Flag(
             "activity", df["time"][start], df["time"][end],
             WARNING if risky else INFO,
-            f"High activity for {duration_minutes(df, start, end)} min "
-            f"({part['calories'].sum():.0f} kcal){glucose_note}"
-            + ("; recent bolus and glucose dropping - low risk" if risky else ""),
+            {"high_activity_stretch": 1, "recent_bolus": int(recent_bolus),
+             "glucose_falling": int(falling), "low_risk": int(risky),
+             "low_activity_day": 0, "high_activity_day": 0},
             part["calories"].sum(),
         ))
 
     # Whole days that were unusually active or inactive (full days only, once
     # there are enough days to know what a usual day looks like)
     if series.baselines.daily_calories is not None:
-        usual, low, high = series.baselines.daily_calories
+        _, low, high = series.baselines.daily_calories
         for date, total in full_day_calories(df).items():
             if low <= total <= high:
                 continue
             day = df[df["date"] == date]
-            word = "Low" if total < low else "High"
             flags.append(Flag(
                 "activity", day["time"].iloc[0], day["time"].iloc[-1], INFO,
-                f"{word} activity day: {total:.0f} kcal (your usual {usual:.0f})",
+                {"high_activity_stretch": 0, "recent_bolus": 0, "glucose_falling": 0,
+                 "low_risk": 0, "low_activity_day": int(total < low),
+                 "high_activity_day": int(total > high)},
                 total, daily=True,
             ))
     return flags
@@ -529,7 +534,7 @@ def check_insulin_timing(series: PatientTimeSeries) -> List[Flag]:
         return []
     if not series.has_bolus:
         return [Flag("insulin_timing", series.history_start, df["time"].iloc[-1], INFO,
-                     "No bolus insulin recorded for this patient - insulin checks skipped")]
+                     {"no_bolus_recorded": 1, "missed_bolus": 0, "low_after_bolus": 0})]
 
     lookback = BOLUS_LOOKBACK_HOURS * 60
     # Can't say "no bolus in the last 3 h" until there are 3 h of history to look at
@@ -541,8 +546,7 @@ def check_insulin_timing(series: PatientTimeSeries) -> List[Flag]:
         if since > lookback:
             flags.append(Flag(
                 "insulin_timing", df["time"][start], df["time"][end], WARNING,
-                f"High glucose for {duration_minutes(df, start, end)} min with no bolus "
-                f"in the previous {BOLUS_LOOKBACK_HOURS} h - possible missed or late bolus",
+                {"no_bolus_recorded": 0, "missed_bolus": 1, "low_after_bolus": 0},
                 df["glucose"].iloc[start:end + 1].max(),
             ))
     for start, end in runs(is_low(df["glucose"]), df):
@@ -550,7 +554,7 @@ def check_insulin_timing(series: PatientTimeSeries) -> List[Flag]:
         if not pd.isna(since) and since <= lookback:
             flags.append(Flag(
                 "insulin_timing", df["time"][start], df["time"][end], WARNING,
-                f"Low glucose {since:.0f} min after a bolus - dose may have been too large",
+                {"no_bolus_recorded": 0, "missed_bolus": 0, "low_after_bolus": 1},
                 df["glucose"].iloc[start:end + 1].min(),
             ))
     return flags
@@ -568,12 +572,9 @@ def check_insulin_resistance(series: PatientTimeSeries) -> List[Flag]:
         return []
     for i, j, isf in find_corrections(df):
         if isf < 0.5 * usual:
-            effect = (f"lowered glucose only {isf:.0f} mg/dL per unit" if isf > 0
-                      else f"was followed by glucose rising {-isf * df['bolus_volume_delivered'][i]:.0f} mg/dL")
             flags.append(Flag(
                 "insulin_resistance", df["time"][i], df["time"][j], INFO,
-                f"Correction bolus {effect} (your usual: {usual:.0f} mg/dL per unit) "
-                f"- insulin worked less than usual",
+                {"no_effect_or_rise": int(isf <= 0)},
                 isf,
             ))
     return flags
@@ -780,7 +781,8 @@ def main() -> None:
         for f in flags:
             rows.append({"patient": series.patient_id, "check": f.check,
                          "severity": SEVERITY_NAMES[f.severity], "start": f.start,
-                         "end": f.end, "value": f.value, "message": f.message})
+                         "end": f.end, "duration_min": f.duration_min, "value": f.value,
+                         **f.details})
         counts = pd.Series([f.check for f in flags], dtype=str).value_counts()
         bands = glucose_bands(series.df["glucose"])
         summary.append({
@@ -800,11 +802,17 @@ def main() -> None:
 
     # One CSV per check, so each kind of flag can be loaded on its own
     output_dir.mkdir(parents=True, exist_ok=True)
-    columns = ["patient", "check", "severity", "start", "end", "value", "message"]
-    all_flags = pd.DataFrame(rows, columns=columns)
+    common = ["patient", "severity", "start", "end", "duration_min", "value"]
+    all_flags = pd.DataFrame(rows)
     for check in ALL_CHECKS:
         name = check.__name__.replace("check_", "")
-        part = all_flags[all_flags["check"] == name]
+        flag_cols = CHECK_COLUMNS[name]
+        if all_flags.empty:
+            part = pd.DataFrame(columns=common + flag_cols)
+        else:
+            part = all_flags[all_flags["check"] == name]
+            part = part.reindex(columns=common + flag_cols)
+            part[flag_cols] = part[flag_cols].fillna(0).astype(int)
         part.to_csv(output_dir / f"{name}.csv", sep=SEPARATOR, index=False)
         print(f"{len(part):6d} flags -> {output_dir / (name + '.csv')}")
 
