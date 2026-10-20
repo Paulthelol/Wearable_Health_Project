@@ -49,71 +49,59 @@ def calculate_physiological_curves(input_series, duration_minutes, peak_minutes,
 
 def calculate_rolling_slope(series, window_size):
     """
-    Calculates a rolling line-of-best-fit trend over a fixed window..
-    Smoothes out CGM sensor noise to isolate the true directional velocity.
+    Rolling ordinary-least-squares slope over a fixed trailing window.
+
+    Implemented as a convolution with a precomputed OLS kernel instead of a
+    per-window regression, since convolution is much faster at this dataset
+    size. Missing values are forward-filled before the slope is computed.
     """
-    # 1. Convert to a raw numbers array and fix missing data
-    y = series.ffill().values
-    n = window_size
-    
-    # 2. Set up the baseline time steps (e.g., [0, 1, 2])
-    x = np.arange(n)
-    x_mean = x.mean()
-    
-    # 3. Calculate the variance denominator for the line formula
-    denom = np.sum((x - x_mean) ** 2)
-    
-    # 4. Turn the standard slope math into a tiny array of weights (the kernel)
-    kernel = (x - x_mean) / denom
-    
-    # 5. Reverse the weights to match how the sliding math moves forward in time
-    kernel_reversed = kernel[::-1]
-    
-    # 6. Slide the weights across the whole data array at maximum speed
-    slopes = np.convolve(y, kernel_reversed, mode='valid')
-    
-    # 7. Fill the first few empty slots with NaNs so the lengths align perfectly
-    padding = np.full(n - 1, np.nan)
-    return np.concatenate([padding, slopes])
+    y = series.ffill().to_numpy()
+
+    x = np.arange(window_size)
+    kernel = (x - x.mean()) / np.sum((x - x.mean()) ** 2)
+
+    slopes = np.convolve(y, kernel[::-1], mode="valid")
+    return np.concatenate([np.full(window_size - 1, np.nan), slopes])
+
+
+def add_glucose_velocity(df, window_steps, gap_threshold_minutes, output_col):
+    """
+    Rolling glucose slope, masked to NaN across any real time gap bigger
+    than gap_threshold_minutes (so a forward-filled slope across a dropout
+    isn't reported as a real trend).
+    """
+    df[output_col] = calculate_rolling_slope(df['glucose'], window_size=window_steps)
+    gap_minutes = df['time'].diff(periods=window_steps - 1).dt.total_seconds() / 60.0
+    df.loc[gap_minutes > gap_threshold_minutes, output_col] = np.nan
 
 
 def process_dataframe(df):
     """
-    Processes existing features into physiological velocities,
-    and engineers multi-horizon machine learning labels.
+    Adds physiological on-board curves, glucose velocity/acceleration
+    features, and look-ahead glucose targets for model training.
     """
     df['time'] = pd.to_datetime(df['time'])
     df = df.sort_values('time').reset_index(drop=True)
-    
-    # 1. Map continuous physiological kinetic columns using the unified solver
-    # Carbohydrates: 2.5-hour (150 min) digestion duration, 40-minute absorption peak
-    df['COB'] = calculate_physiological_curves(
-        df['carb_input'], duration_minutes=150, peak_minutes=40
-    )
-    # Rapid-Acting Insulin: 5-hour (300 min) duration, 1-hour (75 min) peak action
-    df['IOB'] = calculate_physiological_curves(
-        df['bolus_volume_delivered'], duration_minutes=300, peak_minutes=75
-    )
-    
-    # 2. ADVANCED GLUCOSE VELOCITY (Robust Linear Slopes)
-    #   3 steps = 15 mins, 6 steps = 30 mins. 
-    #   This measures true velocity (mg/dL per 5-minute interval) smoothed over time.
-    df['GV_15m'] = calculate_rolling_slope(df['glucose'], window_size=3)
-    df['GV_30m'] = calculate_rolling_slope(df['glucose'], window_size=6)
-    #   Glucose Acceleration (Rate of change of velocity)
-    df['GA_5m'] = df['glucose_velocity_15m'].diff(1)
-    df['GA_30m'] = df['glucose_velocity_15m'] - df['glucose_velocity_30m']
-    
-    # 3. MACHINE LEARNING TARGETS (Look-Ahead Labels)
-    #   Shifting by a negative number looks forward into the future.
-    #   12 steps * 5 mins = 60 mins ahead. 24 steps * 5 mins = 120 mins ahead.
+
+    # On-board curves (unified bi-exponential decay solver)
+    df['COB'] = calculate_physiological_curves(df['carb_input'], duration_minutes=150, peak_minutes=40)
+    df['IOB'] = calculate_physiological_curves(df['bolus_volume_delivered'], duration_minutes=300, peak_minutes=75)
+
+    # Glucose velocity (mg/dL per 5-min step), masked across real time gaps
+    add_glucose_velocity(df, window_steps=3, gap_threshold_minutes=15, output_col='GV_15m')
+    add_glucose_velocity(df, window_steps=6, gap_threshold_minutes=30, output_col='GV_30m')
+
+    # Glucose acceleration (change in 15-min velocity, over the last 15 minutes)
+    # NaNs from the masking above propagate through automatically
+    df['GA_15m'] = df['GV_15m'].diff(periods=3)
+
+    # Look-ahead labels for model training (60 min / 120 min ahead)
     df['glucose_1h'] = df['glucose'].shift(-12)
     df['glucose_2h'] = df['glucose'].shift(-24)
-    
-    # 4. Clean Edge Anomalies
-    #   Drop rows that don't have enough history for velocity, or enough future for labels
-    df = df.dropna(subset=['GV_30m','glucose_2h']).reset_index(drop=True)
-    
+
+    # Drop rows without enough history for velocity or enough future for labels
+    df = df.dropna(subset=['GA_15m', 'GV_30m', 'glucose_1h', 'glucose_2h']).reset_index(drop=True)
+
     return df
 
 
