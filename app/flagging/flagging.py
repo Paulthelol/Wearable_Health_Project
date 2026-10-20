@@ -48,8 +48,8 @@ import numpy as np
 import pandas as pd
 
 # ---- Configuration ---------------------------------------------------------
-INPUT_DIR = Path("datasets/initialData")
-OUTPUT_DIR = Path("datasets/processedData/flags")
+INPUT_DIR = Path("../../datasets/initialData")
+OUTPUT_DIR = Path("../../datasets/processedData/flags")
 SEPARATOR = ";"
 STEP_MINUTES = 5                 # one reading every 5 minutes
 
