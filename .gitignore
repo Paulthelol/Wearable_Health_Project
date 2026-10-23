@@ -17,5 +17,21 @@ datasets/processedData/*/*
 datasets/reports/*/*
 !datasets/reports/*/.gitkeep
 
+======================================
+
+# Node.js / React dashboard
+dashboard/node_modules/
+dashboard/dist/
+
+# Local frontend environment variables
+dashboard/.env
+dashboard/.env.local
+dashboard/.env.*.local
+
+# npm debug logs
+npm-debug.log*
+
+======================================
+
 # Unfinished work
 unfinished/
