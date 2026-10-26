@@ -1,4 +1,4 @@
-export default function StatCards({ summary, hours = 24 }) {
+export default function StatCards({ summary, hours = 24, metric = null, metricSummary = null }) {
   const { latest, average, inRange, count = 0 } = summary;
   const glucoseText = (value) => value == null ? '—' : Math.round(value).toLocaleString();
   const percentText = (value) => value == null ? '—' : `${Math.round(value)}%`;
@@ -18,6 +18,14 @@ export default function StatCards({ summary, hours = 24 }) {
         <span className="stat-value">{percentText(inRange)}</span>
         <span className="stat-unit">{count} valid {count === 1 ? 'reading' : 'readings'}</span>
       </article>
+      {metric && metricSummary && (
+        <article className="stat-card">
+          <span className="stat-label">{hours}-hour {metric.summary} {metric.label.toLowerCase()}</span>
+          <span className="stat-value" style={{ color: metric.color }}>
+            {glucoseText(metricSummary.value)} <span className="stat-unit">{metricSummary.value == null ? '' : metric.unit}</span>
+          </span>
+        </article>
+      )}
     </section>
   );
 }

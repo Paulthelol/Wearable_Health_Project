@@ -3,14 +3,18 @@ import PatientSelector from './components/PatientSelector.jsx';
 import TimeWindowSelector from './components/TimeWindowSelector.jsx';
 import StatCards from './components/StatCards.jsx';
 import GlucoseChart from './components/GlucoseChart.jsx';
+import MetricSelector from './components/MetricSelector.jsx';
 import { usePatients, useGlucose } from './hooks/useGlucose.js';
 import { isDemo } from './services/api.js';
 import { fmtDate, summarize } from './utils/glucose.js';
+import { METRICS, summarizeMetric } from './utils/metrics.js';
 
 export default function App() {
   const patients = usePatients();
   const [patientId, setPatientId] = useState('');
   const [hours, setHours] = useState(24);
+  const [overlay, setOverlay] = useState(''); // wearable metric compared with glucose
+  const metric = METRICS[overlay] || null;
 
   useEffect(() => {
     if (!patientId && patients.data.length) {
@@ -35,6 +39,11 @@ export default function App() {
       ...summarize(glucose.data.readings || [], start, end),
     };
   }, [glucose.data, hours]);
+
+  const metricSummary = useMemo(
+    () => (view && metric ? summarizeMetric(view.points, metric) : null),
+    [view, metric]
+  );
 
   const loading = patients.loading || glucose.loading;
   const error = patients.error || glucose.error;
@@ -64,6 +73,11 @@ export default function App() {
         <TimeWindowSelector hours={hours} onChange={setHours} />
       </section>
 
+      <section className="window-toolbar" aria-label="Compare glucose with a wearable metric">
+        <span className="window-label">Compare with</span>
+        <MetricSelector value={overlay} onChange={setOverlay} />
+      </section>
+
       {loading && <p role="status">Loading readings…</p>}
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -73,12 +87,13 @@ export default function App() {
             Patient <strong>{patientId}</strong> · Window ending {fmtDate(view.end)}
             {isDemo && ' · Synthetic sample readings'}
           </div>
-          <StatCards summary={view} hours={hours} />
+          <StatCards summary={view} hours={hours} metric={metric} metricSummary={metricSummary} />
           <GlucoseChart
             points={view.points}
             start={view.start}
             end={view.end}
             hours={hours}
+            overlay={overlay}
           />
         </>
       )}
