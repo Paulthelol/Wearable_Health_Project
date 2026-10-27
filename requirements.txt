@@ -3,7 +3,7 @@ python-dotenv
 pandas
 matplotlib
 numpy
-sklearn
+scikit-learn
 xgboost
 
 # Jupyter
