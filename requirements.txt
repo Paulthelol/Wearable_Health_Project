@@ -8,3 +8,6 @@ numpy
 jupyter
 ipykernel
 tabulate
+
+# Backend
+fastapi[standard]
