@@ -6,7 +6,16 @@ __pycache__/
 .venv/
 .python-version
 
-# Datasets
+# Raw datasets
+datasets/rawData/fitbit/*
+
+# Processed datasets
 datasets/processedData/*/*
 !datasets/processedData/*/.gitkeep
+
+# Generated reports
+datasets/reports/*/*
+!datasets/reports/*/.gitkeep
+
+# Unfinished work
 unfinished/
