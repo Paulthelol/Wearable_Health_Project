@@ -10,3 +10,6 @@ xgboost
 jupyter
 ipykernel
 tabulate
+
+# Backend
+fastapi[standard]
