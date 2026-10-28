@@ -21,6 +21,13 @@ Design choices (vs. a plain "outside the average range" rule):
     not flagged; a low shortly after a bolus is flagged differently than a low
     with no insulin on board.
 
+Missing columns:
+  Only "time" and "glucose" are required. Every check lists the columns it needs
+  in REQUIRES; a check whose columns are missing (or entirely blank) is skipped
+  instead of failing. skipped_checks(df) says which ones were skipped, so a
+  dashboard can show "not available" rather than "no flags". Adding a new data
+  stream later means adding its checks to REQUIRES, nothing else.
+
 Two ways to run it:
   - Batch: a patient's whole history at once - run_all_checks(PatientTimeSeries).
   - Live: readings arrive over time (one at a time or in chunks) - feed them to a
@@ -51,7 +58,7 @@ import pandas as pd
 # ---- Configuration ---------------------------------------------------------
 INPUT_DIR = Path("../../datasets/initialData")
 OUTPUT_DIR = Path("../../datasets/processedData/flags")
-SEPARATOR = ";"
+SEPARATOR = ","
 STEP_MINUTES = 5                 # one reading every 5 minutes
 
 # Glucose ranges in mg/dL - International Consensus on Time in Range (2019).
@@ -81,6 +88,23 @@ STANDARD_RESTING_HR_LIMIT = 100  # bpm - resting tachycardia
 MIN_RESTING_READINGS = 100       # ~8 h of still readings before learning resting HR
 READINGS_PER_DAY = 24 * 60 // STEP_MINUTES
 MIN_BASELINE_DAYS = 5            # full days needed before "unusual activity day" flags
+
+# Columns every file must have. Everything else is optional (see REQUIRES).
+REQUIRED_COLUMNS = {"time", "glucose"}
+
+# The columns each check needs. A check runs only when all of them exist and
+# have at least one real value. Add a line here when you add a new check.
+REQUIRES = {
+    "glucose_range":       {"glucose"},
+    "time_out_of_range":   {"glucose"},
+    "fasting_glucose":     {"glucose", "carb_input"},
+    "postprandial_spikes": {"glucose", "carb_input", "bolus_volume_delivered"},
+    "rapid_change":        {"glucose"},
+    "cardiovascular":      {"glucose", "steps", "heart_rate"},
+    "activity":            {"glucose", "calories"},   # bolus is optional: recent_bolus stays 0 without it
+    "insulin_timing":      {"glucose", "bolus_volume_delivered"},
+    "insulin_resistance":  {"glucose", "bolus_volume_delivered", "carb_input"},
+}
 
 # The 0/1 columns each check writes to its CSV (after the common columns:
 # patient, severity, start, end, duration_min, value). A column is 1 when that
@@ -146,7 +170,8 @@ class PatientTimeSeries:
         if self.history_start is None and not self.df.empty:
             self.history_start = self.df["time"].iloc[0]
         if self.has_bolus is None:
-            self.has_bolus = bool((self.df["bolus_volume_delivered"] > 0).any())
+            self.has_bolus = ("bolus_volume_delivered" in self.df.columns
+                              and bool((self.df["bolus_volume_delivered"] > 0).any()))
 
     @classmethod
     def from_csv(cls, path: Path) -> "PatientTimeSeries":
@@ -160,23 +185,53 @@ class PatientTimeSeries:
 
 # ---- Shared helpers --------------------------------------------------------
 
+def has(df: pd.DataFrame, *cols: str) -> bool:
+    """True when every column exists and has at least one real value."""
+    return all(c in df.columns and df[c].notna().any() for c in cols)
+
+
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Map the segmented-data timestamp name to the flagger's canonical name."""
+    if "timestamp" in df.columns:
+        if "time" in df.columns:
+            raise ValueError("Input cannot contain both 'time' and 'timestamp' columns")
+        df = df.rename(columns={"timestamp": "time"})
+    return df
+
+
 def prepare(df: pd.DataFrame, last_bolus: Optional[pd.Timestamp] = None,
             last_carbs: Optional[pd.Timestamp] = None) -> pd.DataFrame:
     """Sort by time and add the derived columns every check relies on.
     last_bolus / last_carbs: the latest one before df starts, when df is only a
-    recent window of a longer history (live mode)."""
+    recent window of a longer history (live mode). Optional columns that are
+    missing just leave their derived columns blank."""
+    df = normalize_columns(df)
+    missing = REQUIRED_COLUMNS - set(df.columns)
+    if missing:
+        raise ValueError(f"Missing required column(s): {', '.join(sorted(missing))}")
+
     df = df.copy()
+    has_source_segments = "segment" in df.columns
     df["time"] = pd.to_datetime(df["time"])
     df = df.sort_values("time").reset_index(drop=True)
 
-    # A new segment starts wherever readings aren't exactly 5 minutes apart,
-    # so events and slopes never stretch across a gap in the data.
-    gap = df["time"].diff() != pd.Timedelta(minutes=STEP_MINUTES)
+    if has_source_segments:
+        # Preserve the boundaries assigned by the segmentation pipeline.
+        gap = df["segment"].ne(df["segment"].shift())
+    else:
+        # For unsegmented inputs, start a segment whenever cadence is interrupted.
+        gap = df["time"].diff() != pd.Timedelta(minutes=STEP_MINUTES)
     df["segment"] = gap.cumsum()
 
     df["glucose_rate"] = rolling_slope(df["glucose"], df["segment"], window=4)
-    df["minutes_since_bolus"] = minutes_since(df, df["bolus_volume_delivered"] > 0, last_bolus)
-    df["minutes_since_carbs"] = minutes_since(df, df["carb_input"] > 0, last_carbs)
+    if "bolus_volume_delivered" in df.columns:
+        df["minutes_since_bolus"] = minutes_since(df, df["bolus_volume_delivered"] > 0, last_bolus)
+    else:
+        df["minutes_since_bolus"] = np.nan
+    if "carb_input" in df.columns:
+        df["minutes_since_carbs"] = minutes_since(df, df["carb_input"] > 0, last_carbs)
+    else:
+        df["minutes_since_carbs"] = np.nan
     df["date"] = df["time"].dt.date
     return df
 
@@ -305,25 +360,30 @@ def find_corrections(df: pd.DataFrame):
 
 def compute_baselines(df: pd.DataFrame) -> Baselines:
     """Learn a patient's personal baselines from a prepared history. Anything
-    there isn't enough data for yet stays at its new-user default."""
+    there isn't enough data for yet (or no column for) stays at its new-user
+    default."""
     b = Baselines()
     if df.empty:
         return b
-    resting = df["steps"] == 0
-    if resting.sum() >= MIN_RESTING_READINGS:
-        usual, _, upper = robust_range(df.loc[resting, "heart_rate"])
-        b.resting_hr = (usual, upper)
-    if df["calories"].notna().sum() >= READINGS_PER_DAY:
-        b.calories_upper = robust_range(df["calories"])[2]
-    daily = full_day_calories(df)
-    if len(daily) >= MIN_BASELINE_DAYS:
-        b.daily_calories = robust_range(daily, k=2.0)
-    fasting = fasting_days(df)
-    if not fasting.empty:
-        b.fasting_usual = fasting.median()
-    isfs = [isf for _, _, isf in find_corrections(df)]
-    if len(isfs) >= 3 and np.median(isfs) > 0:
-        b.isf_usual = float(np.median(isfs))
+    if has(df, "steps", "heart_rate"):
+        resting = df["steps"] == 0
+        if resting.sum() >= MIN_RESTING_READINGS:
+            usual, _, upper = robust_range(df.loc[resting, "heart_rate"])
+            b.resting_hr = (usual, upper)
+    if has(df, "calories"):
+        if df["calories"].notna().sum() >= READINGS_PER_DAY:
+            b.calories_upper = robust_range(df["calories"])[2]
+        daily = full_day_calories(df)
+        if len(daily) >= MIN_BASELINE_DAYS:
+            b.daily_calories = robust_range(daily, k=2.0)
+    if has(df, "carb_input"):
+        fasting = fasting_days(df)
+        if not fasting.empty:
+            b.fasting_usual = fasting.median()
+    if has(df, "bolus_volume_delivered", "carb_input"):
+        isfs = [isf for _, _, isf in find_corrections(df)]
+        if len(isfs) >= 3 and np.median(isfs) > 0:
+            b.isf_usual = float(np.median(isfs))
     return b
 
 
@@ -486,7 +546,8 @@ def check_activity(series: PatientTimeSeries) -> List[Flag]:
     what glucose did during and in the hour after, so the dashboard can tie
     activity to glucose. Raised to a warning when insulin was given in the last
     3 h and glucose is falling - exercise plus insulin on board is the classic
-    setup for a low. Waits for a day of data to learn what "usual" is."""
+    setup for a low (needs the bolus column; without it recent_bolus is 0).
+    Waits for a day of data to learn what "usual" is."""
     df, flags = series.df, []
     upper = series.baselines.calories_upper
     after = pd.Timedelta(hours=1)
@@ -594,9 +655,24 @@ ALL_CHECKS = [
 ]
 
 
+def check_name(check) -> str:
+    return check.__name__.replace("check_", "")
+
+
+def available_checks(df: pd.DataFrame) -> list:
+    """The checks whose required columns exist (and aren't entirely blank)."""
+    return [c for c in ALL_CHECKS if has(df, *REQUIRES[check_name(c)])]
+
+
+def skipped_checks(df: pd.DataFrame) -> List[str]:
+    """Names of the checks that can't run on this data. Report these so a
+    missing stream isn't mistaken for "no flags"."""
+    return [check_name(c) for c in ALL_CHECKS if c not in available_checks(df)]
+
+
 def run_all_checks(series: PatientTimeSeries) -> List[Flag]:
     flags = []
-    for check in ALL_CHECKS:
+    for check in available_checks(series.df):
         flags.extend(check(series))
     return sorted(flags, key=lambda f: f.start)
 
@@ -613,12 +689,16 @@ def compute_composite_score(flags: List[Flag], days: float = 1.0) -> float:
 
 def summarize_relationships(series: PatientTimeSeries) -> dict:
     """Correlations behind the project's research questions (heart rate vs
-    glucose, activity vs glucose change)."""
+    glucose, activity vs glucose change). NaN when a column is missing."""
     df = series.df
+
+    def corr(a: str, b: str) -> float:
+        return df[a].corr(df[b]) if has(df, a, b) else np.nan
+
     return {
-        "hr_vs_glucose": df["heart_rate"].corr(df["glucose"]),
-        "hr_vs_glucose_rate": df["heart_rate"].corr(df["glucose_rate"]),
-        "calories_vs_glucose_rate": df["calories"].corr(df["glucose_rate"]),
+        "hr_vs_glucose": corr("heart_rate", "glucose"),
+        "hr_vs_glucose_rate": corr("heart_rate", "glucose_rate"),
+        "calories_vs_glucose_rate": corr("calories", "glucose_rate"),
     }
 
 
@@ -646,6 +726,7 @@ class PatientMonitor:
     (or a chunk of readings); it returns only flags that are new and final, so
     nothing is ever reported twice. Events still in progress are available from
     ongoing(), and finish() returns whatever is still open when the data stops.
+    skipped() lists the checks that can't run on the columns received so far.
 
     Feeding a whole file in one add() + finish() gives the same flags as batch
     mode. Fed a little at a time, personal baselines are re-learned from all the
@@ -672,6 +753,10 @@ class PatientMonitor:
         self._reported: List[Flag] = []            # recently reported, to avoid repeats
 
     def add(self, rows: pd.DataFrame) -> List[Flag]:
+        rows = normalize_columns(rows)
+        missing = REQUIRED_COLUMNS - set(rows.columns)
+        if missing:
+            raise ValueError(f"Missing required column(s): {', '.join(sorted(missing))}")
         rows = rows.copy()
         rows["time"] = pd.to_datetime(rows["time"])
         rows = rows.sort_values("time")
@@ -684,8 +769,10 @@ class PatientMonitor:
         if self._first is None:
             self._first = rows["time"].iloc[0]
         self._history.append(rows)
-        self._bolus_times += list(rows.loc[rows["bolus_volume_delivered"] > 0, "time"])
-        self._carb_times += list(rows.loc[rows["carb_input"] > 0, "time"])
+        if "bolus_volume_delivered" in rows.columns:
+            self._bolus_times += list(rows.loc[rows["bolus_volume_delivered"] > 0, "time"])
+        if "carb_input" in rows.columns:
+            self._carb_times += list(rows.loc[rows["carb_input"] > 0, "time"])
         # Re-check everything that wasn't final last time (events still going,
         # however long they've lasted), with RECENT of context before it
         recent = pd.concat([self._recent, rows]) if not self._recent.empty else rows
@@ -706,6 +793,12 @@ class PatientMonitor:
     def ongoing(self) -> List[Flag]:
         """Events happening right now (e.g. "high for 25 min so far")."""
         return [f for f in self._open if not f.daily and f.end == self.now]
+
+    def skipped(self) -> List[str]:
+        """Checks that can't run on the columns received so far."""
+        if self._recent.empty:
+            return [check_name(c) for c in ALL_CHECKS]
+        return skipped_checks(self._recent)
 
     def finish(self) -> List[Flag]:
         """The data has stopped - return the flags that were still open."""
@@ -750,7 +843,7 @@ def flag_file(path: Path, live_step: Optional[int] = None) -> Tuple[PatientTimeS
     series = PatientTimeSeries.from_csv(path)
     if live_step is None:
         return series, run_all_checks(series)
-    raw = pd.read_csv(path, sep=SEPARATOR)
+    raw = normalize_columns(pd.read_csv(path, sep=SEPARATOR))
     raw["time"] = pd.to_datetime(raw["time"])
     raw = raw.sort_values("time").reset_index(drop=True)
     monitor, flags = PatientMonitor(path.stem), []
@@ -782,6 +875,9 @@ def main() -> None:
         if args.live:
             print(f"Replaying {path.stem} live, {args.live} reading(s) per update...")
         series, flags = flag_file(path, args.live)
+        skipped = skipped_checks(series.df)
+        if skipped:
+            print(f"{path.stem}: skipped (missing columns): {', '.join(skipped)}")
         for f in flags:
             rows.append({"patient": series.patient_id, "check": f.check,
                          "severity": SEVERITY_NAMES[f.severity], "start": f.start,
@@ -800,8 +896,9 @@ def main() -> None:
             "warning": sum(f.severity == WARNING for f in flags),
             "info": sum(f.severity == INFO for f in flags),
             **{name: int(counts.get(name, 0)) for name in
-               (c.__name__.replace("check_", "") for c in ALL_CHECKS)},
+               (check_name(c) for c in ALL_CHECKS)},
             **{k: round(v, 2) for k, v in summarize_relationships(series).items()},
+            "skipped_checks": ",".join(skipped),
         })
 
     # One CSV per check, so each kind of flag can be loaded on its own
@@ -809,7 +906,7 @@ def main() -> None:
     common = ["patient", "severity", "start", "end", "duration_min", "value"]
     all_flags = pd.DataFrame(rows)
     for check in ALL_CHECKS:
-        name = check.__name__.replace("check_", "")
+        name = check_name(check)
         flag_cols = CHECK_COLUMNS[name]
         if all_flags.empty:
             part = pd.DataFrame(columns=common + flag_cols)
