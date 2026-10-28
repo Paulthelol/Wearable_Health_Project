@@ -16,6 +16,7 @@ from time import perf_counter
 import pandas as pd
 
 # -----------------------------------------------------------------------------
+
 # Configuration: edit these three paths for your machine.
 # Relative paths are interpreted relative to the project root (parent of utils/).
 # -----------------------------------------------------------------------------
@@ -67,9 +68,9 @@ OUTPUT_COLUMNS = [
     "glucose",
     "rapid_insulin_units", "long_insulin_units",
     "carbohydrates_grams", "carbohydrates_portions",
-    "strip_glucose_mg_dl", "ketones_mmol_l",
+    "ketones_mmol_l",
     "meal_insulin_units", "correction_insulin_units",
-    "user_changed_insulin_units", "notes",
+    "user_changed_insulin_units",
 ]
 ISSUE_COLUMNS = [
     "participant_id", "source_file", "source_line",
@@ -79,9 +80,7 @@ REJECTED_COLUMNS = ["source_file", "source_line", "field_count", "reason", "raw_
 
 
 def parse_timestamp(value):
-    """
-    Parse the known export date formats; return NaT for invalid/empty dates.
-    """
+    """Parse the known export date formats; return NaT for invalid/empty dates."""
     value = str(value).strip()
     if not value:
         return pd.NaT
@@ -94,9 +93,7 @@ def parse_timestamp(value):
 
 
 def parse_timestamp_column(values):
-    """
-    Parse distinct timestamps in batches rather than parsing every row.
-    """
+    """Parse distinct timestamps in batches rather than parsing every row."""
     raw = values.astype(str).str.strip()
     unique = pd.Series(raw.unique(), dtype="str")
     parsed = pd.Series(pd.NaT, index=unique.index, dtype="datetime64[ns]")
@@ -111,9 +108,7 @@ def parse_timestamp_column(values):
 
 
 def filename_date_range(filename):
-    """
-    Extract the expected inclusive start/end dates, when present.
-    """
+    """Extract the expected inclusive start/end dates, when present."""
     match = re.search(r"(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})", filename)
     if not match:
         return None, None
@@ -133,9 +128,7 @@ LIBRELINK_HEADERS = [
 
 
 def find_header(lines):
-    """
-    Locate either supported export schema and its delimiter.
-    """
+    """Locate either supported export schema and its delimiter."""
     for index, line in enumerate(lines[:50]):
         for delimiter in (";", "\t", ","):
             fields = [value.strip() for value in next(csv.reader([line], delimiter=delimiter))]
@@ -147,9 +140,7 @@ def find_header(lines):
 
 
 def read_export(path):
-    """
-    Map both export layouts to one internal schema without losing carb units.
-    """
+    """Map both export layouts to one internal schema without losing carb units."""
     match = re.search(r"HUPA\d+P", path.name, flags=re.I)
     participant_id = match.group(0).upper() if match else path.stem
     with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as source:
@@ -209,9 +200,7 @@ def read_export(path):
             record["carbs_grams_original"] = row[8] if carbohydrate_unit == "grams" else ""
             record["carbs_portions_original"] = row[8] if carbohydrate_unit == "portions" else ""
         else:
-
             # LibreLink has device/serial columns but no record ID or clock-change fields.
-            
             record = dict.fromkeys(COLUMN_NAMES, "")
             mapping = {
                 "timestamp": 2, "record_type": 3,
@@ -246,9 +235,7 @@ def read_export(path):
 
 
 def normalize_values(frame, filename):
-    """
-    Standardize timestamps and numbers while preserving raw numeric text.
-    """
+    """Standardize timestamps and numbers while preserving raw numeric text."""
     for column in ("timestamp", "previous_timestamp", "updated_timestamp"):
         frame[column] = parse_timestamp_column(frame[column])
     frame["invalid_timestamp"] = frame["original_timestamp"].ne("") & frame["timestamp"].isna()
@@ -265,18 +252,14 @@ def normalize_values(frame, filename):
         values = pd.to_numeric(raw.str.replace(",", ".", regex=False), errors="coerce")
         frame[f"{column}_invalid_numeric"] = raw.ne("") & values.isna()
         frame[column] = values
-    
     # Do not guess a conversion factor between carbohydrate portions and grams.
-    
     frame["carbohydrates_grams"] = frame["carbs_grams_original"]
     frame["carbohydrates_portions"] = frame["carbs_portions_original"]
     return frame
 
 
 def collect_quality_issues(frame):
-    """
-    Store row-level validation details separately from analytical data.
-    """
+    """Store row-level validation details separately from analytical data."""
     issues = []
     for row in frame.to_dict("records"):
         context = {key: row[key] for key in (
@@ -303,7 +286,6 @@ EXPORT_RENAMES = {
     "long_insulin_units": "long_insulin",
     "carbohydrates_grams": "carbs_grams",
     "carbohydrates_portions": "carbs_portions",
-    "strip_glucose_mg_dl": "strip_glucose",
     "ketones_mmol_l": "ketones",
     "meal_insulin_units": "meal_insulin",
     "correction_insulin_units": "correction_insulin",
@@ -312,89 +294,56 @@ EXPORT_RENAMES = {
 
 
 def collapse_timestamp_rows(frame):
-    """
-    Collapse matching timestamps, taking a vectorized path for unique rows.
-    """
-    keys = ["participant_id", "timestamp"]
-    
-    # Missing timestamps are never collapsed together.
-    
-    duplicate = frame["timestamp"].notna() & frame.duplicated(keys, keep=False)
-    singles = frame.loc[~duplicate].copy()
-    singles["glucose"] = singles["scanned_glucose_mg_dl"].combine_first(
-        singles["historical_glucose_mg_dl"]
-    )
-    singles["record_type"] = singles["record_type"].fillna("").astype(str)
-    singles["notes"] = singles["notes"].fillna("").astype(str).str.strip()
-    singles["_order"] = singles.index
-    duplicates = frame.loc[duplicate]
-    output, conflicts = [], []
-    measurement_fields = [
-        col for col in OUTPUT_COLUMNS
-        if col not in ("participant_id", "timestamp", "record_type", "glucose", "notes")
-    ]
-    for (participant, timestamp), group in duplicates.groupby(keys, sort=False):
-        item = group.iloc[0].to_dict()
-        item["_order"] = group.index[0]
-        for field in measurement_fields:
-            filled = group.loc[group[field].notna(), [field, "source_line"]]
-            if filled[field].nunique() > 1:
-                conflicts.append(dict(
-                    participant_id=participant, timestamp=timestamp, field=field,
-                    source_file=group.iloc[-1]["source_file"],
-                    source_lines="|".join(filled["source_line"].astype(str)),
-                    values_in_read_order="|".join(filled[field].astype(str)),
-                    chosen_value=filled[field].iloc[-1],
-                ))
-            item[field] = filled[field].iloc[-1] if len(filled) else float("nan")
-        scans = group["scanned_glucose_mg_dl"].dropna()
-        history = group["historical_glucose_mg_dl"].dropna()
-        chosen = scans if len(scans) else history
-        if chosen.nunique() > 1:
-            field = "scanned_glucose_mg_dl" if len(scans) else "historical_glucose_mg_dl"
-            filled = group.loc[group[field].notna(), [field, "source_line"]]
-            conflicts.append(dict(
-                participant_id=participant, timestamp=timestamp, field=field,
-                source_file=group.iloc[-1]["source_file"],
-                source_lines="|".join(filled["source_line"].astype(str)),
-                values_in_read_order="|".join(filled[field].astype(str)),
-                chosen_value=filled[field].iloc[-1],
-            ))
-        item["glucose"] = chosen.iloc[-1] if len(chosen) else float("nan")
-        item["record_type"] = "|".join(group["record_type"].dropna().drop_duplicates().astype(str))
-        notes = [str(x).strip() for x in group["notes"].dropna() if str(x).strip()]
-        item["notes"] = " | ".join(dict.fromkeys(notes)) if notes else ""
-        output.append(item)
-    if output:
-        result = pd.concat([singles, pd.DataFrame(output)], ignore_index=True)
-    else:
-        result = singles
-    result = result.sort_values("_order", kind="stable").drop(columns="_order")
-    return result.reset_index(drop=True), conflicts
+    """Merge exact participant/timestamp overlaps, retaining last nonmissing values.
 
+    A finite positive strip reading has priority over scan/history glucose at
+    the same exact timestamp. No neighboring-timestamp matching is performed.
+    """
+    frame = frame.copy()
+    frame["glucose"] = frame["scanned_glucose_mg_dl"].combine_first(
+        frame["historical_glucose_mg_dl"]
+    )
+    frame["record_type"] = frame["record_type"].replace(r"^\s*$", pd.NA, regex=True)
+    import numpy as np
+    strip = frame["strip_glucose_mg_dl"]
+    frame["strip_glucose_mg_dl"] = strip.where(np.isfinite(strip) & strip.gt(0))
+
+    fields = [column for column in OUTPUT_COLUMNS
+              if column not in ("participant_id", "timestamp")]
+    fields.append("strip_glucose_mg_dl")
+    selected = ["participant_id", "timestamp", *fields]
+    valid = frame["timestamp"].notna()
+    known = frame.loc[valid, selected].copy()
+    known[fields] = known.groupby(
+        ["participant_id", "timestamp"], sort=False, dropna=False
+    )[fields].ffill()
+    known = known.drop_duplicates(["participant_id", "timestamp"], keep="last")
+    unknown = frame.loc[~valid, selected].copy()
+    collapsed = pd.concat([known, unknown]).sort_index(kind="stable")
+    # Strip readings override glucose only on their own row/timestamp.
+    has_strip = collapsed["strip_glucose_mg_dl"].notna()
+    collapsed["_strip_filled"] = has_strip & collapsed["glucose"].isna()
+    collapsed["_strip_overrode"] = (
+        has_strip & collapsed["glucose"].notna()
+        & collapsed["glucose"].ne(collapsed["strip_glucose_mg_dl"])
+    )
+    collapsed.loc[has_strip, "glucose"] = collapsed.loc[
+        has_strip, "strip_glucose_mg_dl"
+    ]
+    return collapsed.reset_index(drop=True), len(frame) - len(collapsed)
 
 
 def prepare_output(frame):
-    """
-    Select and rename the 14 columns used in analytical exports.
-    """
+    """Select and rename the 12 columns used in analytical exports."""
     return frame.loc[:, OUTPUT_COLUMNS].rename(columns=EXPORT_RENAMES).copy()
 
 
-def process_file(path, output_dir):
-    """
-    Normalize one file, write its CSV, and return its quality statistics.
-    """
+def process_file(path):
+    """Normalize one source; defer deduplication until all files are loaded."""
     started = perf_counter()
     frame, rejected, delimiter, unit, participant_id = read_export(path)
     frame = normalize_values(frame, path.name)
     issues = collect_quality_issues(frame)
-    collapsed, conflicts = collapse_timestamp_rows(frame)
-    analytical = prepare_output(collapsed)
-    analytical.to_csv(
-        output_dir / f"{path.stem}_normalized.csv", index=False,
-        date_format=OUTPUT_DATE_FORMAT,
-    )
     report = {
         "participant_id": participant_id,
         "source_file": path.name,
@@ -402,8 +351,8 @@ def process_file(path, output_dir):
         "delimiter": {";": "semicolon", "\t": "tab", ",": "comma"}[delimiter],
         "carbohydrate_unit": unit,
         "accepted_rows": len(frame),
-        "output_rows": len(analytical),
-        "conflicts": len(conflicts),
+        "output_rows": len(frame),
+        "conflicts": 0,
         "rejected_rows": len(rejected),
         "invalid_timestamps": int(frame["invalid_timestamp"].sum()),
         "outside_filename_dates": int(frame["outside_filename_dates"].sum()),
@@ -412,13 +361,11 @@ def process_file(path, output_dir):
             frame[[f"{column}_invalid_numeric" for column in NUMERIC_COLUMNS]].sum().sum()
         ),
     }
-    return analytical, report, rejected, issues, conflicts
+    return frame, report, rejected, issues
 
 
 def write_text_report(destination, reports, rejected_rows, quality_issues, conflicts, discovered_count):
-    """
-    Write the complete human-readable audit report in one text file.
-    """
+    """Write the complete human-readable audit report in one text file."""
     successful = [report for report in reports if not report.get("file_error")]
     failed = [report for report in reports if report.get("file_error")]
     def total(field):
@@ -430,13 +377,11 @@ def write_text_report(destination, reports, rejected_rows, quality_issues, confl
         f"Files normalized:             {len(successful)}",
         f"Files failed:                 {len(failed)}",
         f"Accepted records:             {total('accepted_rows'):,}",
-        f"Collapsed output rows:        {total('output_rows'):,}",
         f"Rejected records:             {total('rejected_rows'):,}",
         f"Historical glucose readings:  {total('historical_glucose_readings'):,}",
         f"Invalid timestamps:           {total('invalid_timestamps'):,}",
         f"Dates outside filename range: {total('outside_filename_dates'):,}",
         f"Invalid numeric cells:        {total('invalid_numeric_cells'):,}",
-        f"Resolved conflicts:           {total('conflicts'):,}",
         "", "PER-FILE RESULTS", "-" * 72,
     ]
     warning_labels = (
@@ -444,7 +389,6 @@ def write_text_report(destination, reports, rejected_rows, quality_issues, confl
         ("invalid_timestamps", "invalid timestamps"),
         ("outside_filename_dates", "dates outside filename range"),
         ("invalid_numeric_cells", "invalid numeric cells"),
-        ("conflicts", "resolved conflicts"),
     )
     for report in reports:
         lines.extend(("", report["source_file"]))
@@ -457,8 +401,6 @@ def write_text_report(destination, reports, rejected_rows, quality_issues, confl
             f"  Delimiter:                {report['delimiter']}",
             f"  Carbohydrate unit:        {report['carbohydrate_unit']}",
             f"  Accepted / rejected:      {report['accepted_rows']:,} / {report['rejected_rows']:,}",
-            f"  Rows after collapsing:     {report['output_rows']:,}",
-            f"  Resolved conflicts:        {report['conflicts']:,}",
             f"  Historical glucose:       {report['historical_glucose_readings']:,}",
             f"  Invalid timestamps:       {report['invalid_timestamps']:,}",
             f"  Outside filename dates:   {report['outside_filename_dates']:,}",
@@ -469,33 +411,19 @@ def write_text_report(destination, reports, rejected_rows, quality_issues, confl
     lines.extend(("", "ROW-LEVEL AUDIT FILES", "-" * 72,
                   f"Rejected rows: {len(rejected_rows):,} (see rejected_rows.csv)",
                   f"Quality issues: {len(quality_issues):,} (see quality_issues.csv)"))
-    lines.extend(("", "RESOLVED VALUE CONFLICTS (ALL ROWS)", "-" * 72))
-    if conflicts:
-        for conflict in conflicts:
-            lines.append(
-                f"{conflict['source_file']} [{conflict['participant_id']}], "
-                f"timestamp {conflict['timestamp']}, field {conflict['field']}"
-            )
-            lines.append(f"  Source lines: {conflict['source_lines']}")
-            lines.append(f"  Values in read order: {conflict['values_in_read_order']}")
-            lines.append(f"  Chosen (last nonempty): {conflict['chosen_value']}")
-    else:
-        lines.append("None.")
     lines.extend((
+        "", "DEDUPLICATION", "-" * 72,
+        *conflicts,
         "", "NOTES", "-" * 72,
-        "Dates outside filename range and invalid numeric values are flagged, not discarded.",
-        "No missing glucose readings are interpolated.",
-        "Conflicts: last nonempty value read wins; scanned glucose outranks historical.",
-        "Rejected rows and quality issues are detailed in their respective CSV files.",
-        "Resolved conflicts are detailed above.", "",
+        "Files are read in sorted filename order; the last nonmissing value wins per field.",
+        "Missing timestamps are not collapsed. No glucose interpolation is performed.",
+        "Rejected rows and quality issues are in their respective CSV files.", "",
     ))
     destination.write_text("\n".join(lines), encoding="utf-8")
 
 
 def resolve_directory(path):
-    """
-    Resolve relative paths from the project root, assuming script is in utils/.
-    """
+    """Resolve relative paths from the project root, assuming script is in utils/."""
     root = Path(__file__).resolve().parent.parent
     return path.resolve() if path.is_absolute() else (root / path).resolve()
 
@@ -516,14 +444,14 @@ def main():
     reports_dir.mkdir(parents=True, exist_ok=True)
     paths = sorted(
         path for path in input_dir.glob("HUPA*.csv")
-        if not path.name.endswith("_normalized.csv")
+        if not path.name.endswith("_cgm_normalized.csv")
     )
     if not paths:
         parser.error("No HUPA*.csv files found in input directory")
-    frames, reports, rejected_rows, quality_issues, all_conflicts = [], [], [], [], []
+    frames, reports, rejected_rows, quality_issues = [], [], [], []
     for path in paths:
         try:
-            frame, report, rejected, issues, conflicts = process_file(path, output_dir)
+            frame, report, rejected, issues = process_file(path)
         except (OSError, ValueError, csv.Error) as error:
             reports.append({"source_file": path.name, "file_error": str(error)})
             print(f"ERROR {path.name}: {error}")
@@ -532,30 +460,53 @@ def main():
         reports.append(report)
         rejected_rows.extend(rejected)
         quality_issues.extend(issues)
-        all_conflicts.extend(conflicts)
         print(f"{path.name}: {report['accepted_rows']} accepted, {report['rejected_rows']} rejected ({report['processing_seconds']:.2f}s)", flush=True)
+    summary = []
     if frames:
-        pd.concat(frames, ignore_index=True).to_csv(
-            reports_dir / "hupa_combined_normalized.csv", index=False,
-            date_format=OUTPUT_DATE_FORMAT,
-        )
-    
+        combined = pd.concat(frames, ignore_index=True)
+        collapsed, removed = collapse_timestamp_rows(combined)
+        # Retain internal strip-resolution flags for participant reporting only.
+        # One normalized file per participant, regardless of source file count.
+        for participant, group in collapsed.groupby("participant_id", sort=True):
+            strip_filled = int(group["_strip_filled"].sum())
+            strip_overrode = int(group["_strip_overrode"].sum())
+            group = prepare_output(group).sort_values("timestamp", kind="stable", na_position="last")
+            group.to_csv(output_dir / f"{participant}_cgm_normalized.csv", index=False,
+                         date_format=OUTPUT_DATE_FORMAT)
+            source_count = int((combined["participant_id"] == participant).sum())
+            collapsed_count = source_count - len(group)
+            participant_reports = [
+                report for report in reports
+                if report.get("participant_id") == participant and not report.get("file_error")
+            ]
+            rejected_count = sum(report["rejected_rows"] for report in participant_reports)
+            summary.append(f"{participant}: {source_count:,} source rows -> "
+                           f"{len(group):,} output rows; {collapsed_count:,} collapsed; "
+                           f"{strip_filled:,} strip fills; {strip_overrode:,} strip overrides")
+            print(
+                f"  {participant}: {len(participant_reports)} file(s) | "
+                f"{source_count:,} accepted | {rejected_count:,} rejected | "
+                f"{collapsed_count:,} collapsed | {strip_filled:,} strip fills | "
+                f"{strip_overrode:,} strip overrides | {len(group):,} output rows",
+                flush=True,
+            )
+        prepare_output(collapsed).to_csv(reports_dir / "combined_cgm_normalized.csv", index=False,
+                         date_format=OUTPUT_DATE_FORMAT)
+        print(f"Deduplication: {len(combined):,} -> {len(collapsed):,} "
+              f"({removed:,} overlapping rows removed)")
     # Keep detailed row-level audit records in their own CSV files.
-    
     pd.DataFrame(rejected_rows, columns=REJECTED_COLUMNS).to_csv(
         reports_dir / "rejected_rows.csv", index=False,
     )
     pd.DataFrame(quality_issues, columns=ISSUE_COLUMNS).to_csv(
         reports_dir / "quality_issues.csv", index=False,
     )
-    
     # The text report contains summaries and detailed conflict resolutions.
-    
     for obsolete_name in ("normalization_report.csv", "conflicting_values.csv"):
         (reports_dir / obsolete_name).unlink(missing_ok=True)
     write_text_report(
         reports_dir / "normalization_report.txt",
-        reports, rejected_rows, quality_issues, all_conflicts, len(paths),
+        reports, rejected_rows, quality_issues, summary, len(paths),
     )
     print(f"Finished: {len(frames)} files normalized. Reports saved to {reports_dir}")
 
