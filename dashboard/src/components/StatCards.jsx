@@ -4,7 +4,7 @@ export default function StatCards({ summary, hours = 24, metric = null, metricSu
   const percentText = (value) => value == null ? '—' : `${Math.round(value)}%`;
 
   return (
-    <section className="stats" aria-label={`${hours}-hour glucose summary`}>
+    <section className={metric && metricSummary ? 'stats with-metric' : 'stats'} aria-label={`${hours}-hour glucose summary`}>
       <article className="stat-card">
         <span className="stat-label">Latest glucose</span>
         <span className="stat-value">{glucoseText(latest)} <span className="stat-unit">{latest == null ? '' : 'mg/dL'}</span></span>

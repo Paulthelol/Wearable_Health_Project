@@ -12,6 +12,7 @@ import {
 
 import { fmtTime, fmtDate } from '../utils/glucose.js';
 import { METRICS } from '../utils/metrics.js';
+import { SEVERITIES } from '../utils/flags.js';
 
 const MAX_TIME_LABELS = 13;
 const MIN_GLUCOSE = 0;
@@ -24,6 +25,8 @@ export default function GlucoseChart({
   end,
   hours,
   overlay = '',
+  flags = [],
+  activeFlag = null,
 }) {
   // Optional wearable metric drawn on its own scale (left axis).
   const metric = METRICS[overlay];
@@ -40,6 +43,37 @@ export default function GlucoseChart({
   const edgePadding = (end - start) * EDGE_PADDING_PERCENT;
   const displayStart = start - edgePadding;
   const displayEnd = end + edgePadding;
+
+  // Flagged periods, kept inside the visible window. A flag at a single
+  // reading still gets a thin band so it can be seen.
+  const minBand = (end - start) * 0.006;
+  const flagBands = flags.map((flag) => {
+    const from = Math.max(flag.start, displayStart);
+    const to = Math.min(flag.end, displayEnd);
+    const middle = (from + to) / 2;
+    return to - from < minBand
+      ? { ...flag, x1: middle - minBand / 2, x2: middle + minBand / 2 }
+      : { ...flag, x1: from, x2: to };
+  });
+
+  // One number label per time span ("1, 2" when flags cover the same span),
+  // stacked a row lower when it would sit on top of a nearby label.
+  const labelGap = (end - start) * 0.05;
+  const placed = [];
+  flagBands.forEach((band) => {
+    const same = placed.find((label) => label.x1 === band.x1 && label.x2 === band.x2);
+    if (same) {
+      same.text += `, ${band.number}`;
+      band.label = null;
+      return;
+    }
+    const center = (band.x1 + band.x2) / 2;
+    const taken = placed.filter((label) => Math.abs(label.center - center) < labelGap).map((label) => label.row);
+    let row = 0;
+    while (taken.includes(row)) row += 1;
+    band.label = { x1: band.x1, x2: band.x2, center, row, text: String(band.number) };
+    placed.push(band.label);
+  });
 
   // Cap only the plotted glucose value. The original glucose measurement
   // remains available for statistics and tooltip display.
@@ -65,12 +99,15 @@ export default function GlucoseChart({
         </div>
 
         <span className="legend">
-          <i /> Glucose
+          <span className="legend-item"><i /> Glucose</span>
+          {flags.length > 0 && (
+            <span className="legend-item"><i className="flag-swatch" /> Flagged period</span>
+          )}
           {metric && (
-            <>
+            <span className="legend-item">
               <i className={metric.kind} style={{ background: metric.color }} />
               {metric.label.toLowerCase().includes(metric.unit) ? metric.label : `${metric.label} (${metric.unit})`}
-            </>
+            </span>
           )}
         </span>
       </div>
@@ -153,6 +190,37 @@ export default function GlucoseChart({
               fillOpacity={0.7}
             />
 
+            {/* Flagged periods, numbered to match the flag list */}
+            {flagBands.map((flag) => {
+              const { color } = SEVERITIES[flag.severity];
+              const active = activeFlag === flag.number;
+              return (
+                <ReferenceArea
+                  key={flag.number}
+                  yAxisId="glucose"
+                  x1={flag.x1}
+                  x2={flag.x2}
+                  y1={MIN_GLUCOSE}
+                  y2={MAX_GLUCOSE}
+                  fill={color}
+                  fillOpacity={active ? 0.26 : 0.1}
+                  stroke={color}
+                  strokeOpacity={active ? 0.9 : 0.35}
+                  strokeDasharray={active ? undefined : '4 3'}
+                  ifOverflow="hidden"
+                  className={`flag-band ${flag.severity}${active ? ' active' : ''}`}
+                  label={flag.label && {
+                    value: flag.label.text,
+                    position: 'insideTop',
+                    offset: 5 + flag.label.row * 18,
+                    fill: color,
+                    fontSize: 12,
+                    fontWeight: 800,
+                  }}
+                />
+              );
+            })}
+
             {/* Compared metric sits behind the glucose readings */}
             {metric?.kind === 'bar' && (
               <Bar
@@ -207,6 +275,7 @@ export default function GlucoseChart({
         Values outside 0–400 mg/dL are displayed at the nearest
         chart boundary. Missing glucose values are not interpolated.
         For exploration, not medical decision-making.
+        {flags.length > 0 && ' Numbered bands are flagged periods; details are listed below the chart.'}
         {metric && ` ${metric.label} uses the left axis${metric.kind === 'bar' ? ' (amount per reading interval)' : ''}.`}
       </p>
     </section>
