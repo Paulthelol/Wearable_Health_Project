@@ -104,7 +104,7 @@ def remove_invalid_times(df, kind, pid, issues, totals):
 
 
 def align_metric(timeline, fitbit, metric, tolerance):
-    """Return aligned values and a compact audit; nearest ties favor earlier times."""
+    """Return backward-aligned values and a compact audit."""
     count = len(timeline)
     audit = Counter()
     warnings = []
@@ -127,7 +127,7 @@ def align_metric(timeline, fitbit, metric, tolerance):
         return pd.Series(float('nan'), index=range(count)), audit, count, warnings
 
     matched = pd.merge_asof(timeline, available, left_on='_time', right_on='_matched_time',
-                            direction='nearest', tolerance=tolerance)
+                            direction='backward', tolerance=tolerance)
     unmatched = int(matched[metric].isna().sum())
     offsets = (matched['_time'] - matched['_matched_time']).abs().dt.total_seconds().div(60).dropna()
     audit['unused_source_timestamps'] = len(available) - matched['_matched_time'].dropna().nunique()
@@ -147,11 +147,11 @@ def main():
     header = [
         'CGM–FITBIT ALIGNMENT REPORT', '=' * WIDTH,
         item('CGM input', cgm_dir), item('Fitbit input', fitbit_dir),
-        item('Aligned output', output_dir), item('Tolerance', f'±{TOLERANCE_MINUTES} minutes'),
+        item('Aligned output', output_dir), item('Tolerance', f'up to {TOLERANCE_MINUTES} minutes before CGM timestamp'),
         '', 'METHOD', '-' * WIDTH,
         '  CGM timestamps define the output timeline. Fitbit heart rate, steps,',
-        '  and calories are matched independently by nearest timestamp.',
-        '  Ties favor the earlier timestamp. One Fitbit value may be reused.',
+        '  and calories use the latest timestamp at or before each CGM timestamp,',
+        '  within the configured tolerance. One Fitbit value may be reused.',
         '  Missing matches stay blank; CGM rows are not dropped for this reason.',
         '  Naive timestamps are interpreted as UTC. Both normalized sources',
         '  are assumed to share a consistent timeline across participants.',
@@ -164,7 +164,7 @@ def main():
     source_issues = []
     cgm_files = source_files(cgm_dir, CGM_FILE_GLOB)
     fitbit_files = source_files(fitbit_dir, FITBIT_FILE_GLOB)
-    progress(f'Starting CGM–Fitbit alignment (±{TOLERANCE_MINUTES} minutes)')
+    progress(f'Starting CGM–Fitbit alignment (up to {TOLERANCE_MINUTES} minutes before CGM)')
     progress(f'Loading {len(cgm_files)} CGM files...')
     cgms = load_sources(cgm_files, 'CGM', source_issues, totals)
     progress(f'Loading {len(fitbit_files)} Fitbit files...')
@@ -221,7 +221,7 @@ def main():
             lines.extend([
                 f'  {metric}',
                 item('    Matched CGM rows', f'{matched}/{len(aligned)}'),
-                item(f'    Unmatched CGM rows (±{TOLERANCE_MINUTES} min)', unmatched),
+                item(f'    Unmatched CGM rows (preceding window)', unmatched),
                 item('    Valid Fitbit source timestamps', audit['valid_source_timestamps']),
                 item('    Missing / nonnumeric source values',
                      f"{audit['missing_values']} / {audit['nonnumeric_values']}"),
