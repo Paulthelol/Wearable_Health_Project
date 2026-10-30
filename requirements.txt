@@ -13,3 +13,4 @@ tabulate
 
 # Backend
 fastapi[standard]
+pydantic
