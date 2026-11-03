@@ -23,8 +23,8 @@ h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.2; letter-spacing: -.035e
   box-shadow: 0 5px 20px rgba(22, 44, 58, .035);
 }
 .toolbar { padding: 18px 20px; margin-bottom: 14px; }
-.toolbar label { color: #415767; font-weight: 650; }
-.toolbar select { max-width: 100%; border: 1px solid #d6e1e7; border-radius: 8px; padding: 9px 12px; background: #fff; color: #172b38; }
+.toolbar label { display: flex; align-items: center; gap: 16px; color: #415767; font-size: 14px; font-weight: 700; }
+.toolbar select { max-width: 100%; border: 1px solid #d6e1e7; border-radius: 8px; padding: 9px 12px; background: #fff; color: #172b38; font-weight: 600; }
 .window-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; margin-bottom: 20px; }
 .window-label { font-size: 14px; font-weight: 700; color: #415767; }
 .time-window { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -36,6 +36,7 @@ h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.2; letter-spacing: -.035e
 
 /* Supports the existing StatCards component's common class names. */
 .stats, .stat-grid, .stat-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stats.with-metric { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .stat-card { padding: 18px 20px; min-width: 0; }
 .stat-card .label, .stat-label { color: #647585; font-size: 13px; }
 .stat-card .value, .stat-value { display: block; margin-top: 8px; font-size: 28px; font-weight: 750; letter-spacing: -.03em; }
@@ -45,9 +46,41 @@ h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.2; letter-spacing: -.035e
 .chart-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .chart-title h2 { margin: 0 0 5px; font-size: 19px; }
 .chart-title p { margin: 0; color: #647585; font-size: 13px; }
-.legend { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: #415767; font-size: 12px; }
+.legend { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 14px; color: #415767; font-size: 12px; }
+.legend-item { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .legend i { width: 9px; height: 9px; border-radius: 50%; background: #167d68; }
+.legend i.line { width: 16px; height: 3px; border-radius: 2px; }
+.legend i.bar { border-radius: 2px; opacity: .6; }
+.metric-selector button { display: inline-flex; align-items: center; gap: 6px; }
+.metric-selector button i { width: 8px; height: 8px; border-radius: 50%; }
+.metric-selector button.active i { box-shadow: 0 0 0 2px #fff; }
+.legend i.flag-swatch { width: 12px; height: 12px; border-radius: 3px; background: rgba(79, 100, 120, .14); border: 1px dashed #4f6478; }
 .chart { width: 100%; height: 360px; min-width: 0; }
+
+.flag-card { margin-top: 18px; padding: 20px 22px; background: #fff; border: 1px solid #e3eaf0; border-radius: 14px; box-shadow: 0 5px 20px rgba(22, 44, 58, .035); }
+.flag-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.flag-header h2 { margin: 0 0 5px; font-size: 19px; }
+.flag-header p { margin: 0; color: #647585; font-size: 13px; }
+.flag-counts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.flag-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.flag-badge.info { color: #4f6478; background: #eef2f6; }
+.flag-badge.warning { color: #a35800; background: #fff3df; }
+.flag-badge.critical { color: #b42323; background: #ffeceb; }
+.flag-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.flag-item { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid #e3eaf0; border-left: 4px solid #4f6478; border-radius: 10px; outline: none; transition: background .12s, box-shadow .12s; }
+.flag-item.warning { border-left-color: #c76b00; }
+.flag-item.critical { border-left-color: #c92a2a; }
+.flag-item.active { background: #f6f9fb; box-shadow: 0 0 0 2px #d6e1e7; }
+.flag-item:focus-visible { box-shadow: 0 0 0 3px #8dd7c4; }
+.flag-number { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #4f6478; color: #fff; font-size: 12px; font-weight: 800; }
+.flag-item.warning .flag-number { background: #c76b00; }
+.flag-item.critical .flag-number { background: #c92a2a; }
+.flag-body { min-width: 0; }
+.flag-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.flag-line strong { font-size: 14px; }
+.flag-time { color: #647585; font-size: 13px; }
+.flag-body p { margin: 6px 0 0; color: #334155; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.flag-none { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 10px; background: #eef8f4; color: #126b58; font-size: 14px; }
 .note { color: #71808e; font-size: 12px; line-height: 1.6; margin: 12px 0 0; }
 .error { padding: 14px 16px; border-radius: 9px; color: #a12727; background: #fff0f0; }
 .empty { padding: 28px; color: #647585; text-align: center; }
@@ -56,8 +89,12 @@ h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.2; letter-spacing: -.035e
   .shell { width: min(100% - 24px, 1160px); padding-top: 24px; }
   .page-header { flex-direction: column; gap: 12px; }
   .window-toolbar { align-items: flex-start; flex-direction: column; }
-  .stats, .stat-grid, .stat-cards { grid-template-columns: 1fr; }
+  .stats, .stat-grid, .stat-cards, .stats.with-metric { grid-template-columns: 1fr; }
   .chart-card { padding: 16px 10px; }
-  .chart-title { padding: 0 6px; }
+  .chart-title { padding: 0 6px; flex-direction: column; gap: 8px; }
+  .legend { justify-content: flex-start; }
   .chart { height: 310px; }
+  .flag-card { padding: 16px; }
+  .flag-header { flex-direction: column; gap: 10px; }
+  .flag-counts { justify-content: flex-start; }
 }
