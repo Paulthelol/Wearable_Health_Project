@@ -20,16 +20,6 @@ datasets/reports/*/*
 
 ======================================
 
-# Node.js / React dashboard
-dashboard/node_modules/
-dashboard/dist/
-dashboard/.vite
-
-# Local frontend environment variables
-dashboard/.env
-dashboard/.env.local
-dashboard/.env.*.local
-
 # npm debug logs
 npm-debug.log*
 
