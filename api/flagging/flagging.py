@@ -781,7 +781,7 @@ class PatientMonitor:
         self._recent = recent.reset_index(drop=True)
 
         if self.learn_baselines and (previous is None or self.now.date() != previous.date()):
-            history = pd.concat(self._history, ignore_index=True)
+            history = self.get_history()
             self._history = [history]
             self.baselines = compute_baselines(prepare(history))
 
@@ -803,6 +803,9 @@ class PatientMonitor:
         """The data has stopped - return the flags that were still open."""
         flags, self._open = self._open, []
         return self._report(flags)
+
+    def get_history(self) -> pd.DataFrame:
+        return pd.concat(self._history, ignore_index=True)
 
     def _report(self, flags: List[Flag]) -> List[Flag]:
         """Drop anything already reported, and remember what goes out."""
