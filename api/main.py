@@ -2,8 +2,8 @@ from datetime import datetime
 from typing import Dict, List, Optional
 
 import pandas as pd
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, status
+from pydantic import BaseModel, TypeAdapter
 
 from api.flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
@@ -15,7 +15,7 @@ app = FastAPI()
 monitors: Dict[str, PatientMonitor] = {}
 
 
-class ReadingRequest(BaseModel):
+class HealthDataPoint(BaseModel):
     # Every reading needs a timestamp and glucose value; other sensor streams
     # are optional, and checks that need missing streams will be skipped.
     time: datetime
@@ -58,11 +58,37 @@ def serialize_flag(flag: Flag) -> FlagResponse:
     )
 
 
+@app.get(
+    "/v1/patients/{patient_id}/history",
+    response_model=list[HealthDataPoint]
+)
+def get_history(patient_id: str) -> list[HealthDataPoint]:
+    monitor = monitors.get(patient_id)
+    if monitor is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient with existing data not found"
+        )
+    
+    # Fetch history, get the latest timestamp, and filter data points by the last 24 hours
+    history = monitor.get_history().copy()
+    history["time"] = pd.to_datetime(history["time"])
+    latest_time = history["time"].max()
+    last_24h: pd.DataFrame = history[history["time"] >= latest_time - pd.Timedelta(hours=24)]
+    last_24h = last_24h.sort_values(by="time")
+    
+    # Convert the dataframe to a list of HealthDataPoints
+    history_dicts = last_24h.to_dict(orient="records")
+    response_adapter = TypeAdapter(list[HealthDataPoint])
+    history_models = response_adapter.validate_python(history_dicts, extra="ignore")
+    return history_models
+
+
 @app.post(
     "/v1/patients/{patient_id}/readings",
     response_model=ReadingsResponse,
 )
-def post_readings(patient_id: str, req: ReadingRequest) -> ReadingsResponse:
+def post_readings(patient_id: str, input_data: HealthDataPoint) -> ReadingsResponse:
     """Accept one patient reading and return flags produced by that update."""
     monitor = monitors.get(patient_id)
     if monitor is None:
@@ -71,7 +97,7 @@ def post_readings(patient_id: str, req: ReadingRequest) -> ReadingsResponse:
         monitors[patient_id] = monitor
 
     # PatientMonitor.add() expects a DataFrame, even for a single reading.
-    row = pd.DataFrame([req.dict()])
+    row = pd.DataFrame([input_data.model_dump()])
     flags = monitor.add(row)
 
     # Include both newly finalized flags and events still in progress.
