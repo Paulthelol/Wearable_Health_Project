@@ -1,4 +1,6 @@
+from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import pandas as pd
@@ -7,12 +9,25 @@ from pydantic import BaseModel, TypeAdapter
 
 from flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
-app = FastAPI()
+
+DATASET_FOLDER = (Path("..") / "datasets" / "processedData" / "segmentedData").resolve()
+
 
 # Keep a separate monitor for each patient so readings from multiple POST
 # requests are analyzed as one continuing stream. This state is process-local:
 # it is lost on restart and isn't shared between server workers.
 monitors: Dict[str, PatientMonitor] = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    for i in range(1, 29):
+        # TODO: fetch data and populate monitors
+        pass
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 class HealthDataPoint(BaseModel):
