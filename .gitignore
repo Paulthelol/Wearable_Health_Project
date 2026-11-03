@@ -23,6 +23,7 @@ datasets/reports/*/*
 # Node.js / React dashboard
 dashboard/node_modules/
 dashboard/dist/
+dashboard/.vite
 
 # Local frontend environment variables
 dashboard/.env
