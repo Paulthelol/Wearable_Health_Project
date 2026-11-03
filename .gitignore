@@ -6,24 +6,8 @@ __pycache__/
 .venv/
 .python-version
 
-# Raw datasets
-datasets/rawData/fitbit/*
-
-# Processed datasets
-datasets/processedData/*/*
-!datasets/processedData/*/.gitkeep
-!datasets/processedData/alignedData/*
-
-# Generated reports
-datasets/reports/*/*
-!datasets/reports/*/.gitkeep
-
-======================================
-
 # npm debug logs
 npm-debug.log*
-
-======================================
 
 # Unfinished work
 unfinished/
