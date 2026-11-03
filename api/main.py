@@ -5,7 +5,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, TypeAdapter
 
-from api.flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
+from flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
 app = FastAPI()
 
