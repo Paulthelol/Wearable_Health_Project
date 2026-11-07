@@ -1,0 +1,28 @@
+{
+  "history_length": 12,
+  "forecast_steps": 6,
+  "n_features": 1,
+  "architecture": "3x CausalConv1d(32, kernel=3) -> Dense(32) -> Dense(1)",
+  "framework": "torch 2.15.0+cpu",
+  "trained_at": "2026-11-02T04:29:54.018476+00:00",
+  "train_patients": [
+    "21P",
+    "22P",
+    "24P",
+    "2P",
+    "18P",
+    "23P"
+  ],
+  "validation_patients": [
+    "11P"
+  ],
+  "test_patients": [
+    "15P"
+  ],
+  "metrics": {
+    "validation_MAE": 39.2829475402832,
+    "validation_RMSE": 51.78165817260742,
+    "test_MAE": 42.663978576660156,
+    "test_RMSE": 57.73342514038086
+  }
+}
