@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import random
 import re
 from pathlib import Path
 
@@ -168,10 +169,11 @@ def build_tcn_windows(
 
 
 def patient_split_for_tcn(patient_ids: list[str]) -> tuple[list[str], list[str], list[str]]:
+    # Match the XGBoost notebook split exactly: sorted IDs shuffled with
+    # random.Random(42), first n-2 train, then 1 validation, then 1 test.
     patient_ids = sorted(patient_ids)
-    rng = np.random.default_rng(42)
     shuffled = patient_ids.copy()
-    rng.shuffle(shuffled)
+    random.Random(42).shuffle(shuffled)
 
     n_total = len(shuffled)
     n_train = n_total - 2
