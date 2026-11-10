@@ -7,6 +7,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, TypeAdapter
 
+from data.data import HealthDataPoint
 from flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
 
@@ -28,18 +29,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-
-
-class HealthDataPoint(BaseModel):
-    # Every reading needs a timestamp and glucose value; other sensor streams
-    # are optional, and checks that need missing streams will be skipped.
-    time: datetime
-    glucose: float
-    carb_input: Optional[float] = None
-    bolus_volume_delivered: Optional[float] = None
-    steps: Optional[float] = None
-    heart_rate: Optional[float] = None
-    calories: Optional[float] = None
 
 
 class FlagResponse(BaseModel):
