@@ -2,17 +2,31 @@ from pathlib import Path
 import pandas as pd
 
 # ---- Configuration ---------------------------------------------------------
-INPUT_DIR = Path("./datasets/processedData/cgm")
-OUTPUT_DIR = Path("./datasets/processedData/segmentedData")
-REPORTS_DIR = Path("./datasets/reports/segmentedData")
+INPUT_DIR = Path("datasets/processedData/alignedData")
+OUTPUT_DIR = Path("datasets/processedData/segmentedData")
+REPORTS_DIR = Path("datasets/reports/segmentedData")
+
 TARGET_COLUMN = "glucose"
 TIME_COLUMN = "timestamp"
-RETURNED_COLUMNS = ["timestamp", "glucose", "segment"]
+RETURNED_COLUMNS = [
+    "timestamp",
+    "glucose",
+    "calories",
+    "steps",
+    "heart_rate",
+    "segment",
+]
+
 DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 MAX_GAP = "30min"
 DELIMITER = ","
 ISSUE_COLUMNS = ["source_file", "csv_row", "timestamp", "glucose", "issue", "action"]
 # ----------------------------------------------------------------------------
+
+
+def resolve(path):
+    root = Path(__file__).resolve().parent.parent
+    return path.resolve() if path.is_absolute() else (root / path).resolve()
 
 
 def assign_segments(df, target_col, max_gap, time_col, datetime_format, returned_columns,
@@ -75,6 +89,10 @@ def process_directory(input_dir, output_dir, reports_dir=REPORTS_DIR):
     """
     Process each CSV independently and save detailed and summary audit reports.
     """
+    input_dir = resolve(input_dir)
+    output_dir = resolve(output_dir)
+    reports_dir = resolve(reports_dir)
+
     output_dir.mkdir(parents=True, exist_ok=True)
     reports_dir.mkdir(parents=True, exist_ok=True)
     csv_files = sorted(input_dir.glob("*.csv"))
@@ -95,12 +113,13 @@ def process_directory(input_dir, output_dir, reports_dir=REPORTS_DIR):
             file_issues = []
             result = assign_segments(df, TARGET_COLUMN, MAX_GAP, TIME_COLUMN,
                                      DATETIME_FORMAT, RETURNED_COLUMNS, path.name, file_issues)
-            result.to_csv(output_dir / f"{path.stem}_segmented.csv", sep=DELIMITER, index=False)
+            destination = output_dir / f"{path.stem}_segmented.csv"
+            result.to_csv(destination, sep=DELIMITER, index=False)
             issues.extend(file_issues)
             dropped = sum(item["action"].startswith("dropped") for item in file_issues)
             summary.append((path.name, "saved", len(df), len(result), dropped,
                             f"{sum(item['issue'] == 'missing_glucose' for item in file_issues)} segment -1 rows"))
-            print(f"  [Saved] -> {output_dir / path.name}")
+            print(f"  [Saved] -> {destination}")
         except (ValueError, KeyError, OSError, pd.errors.ParserError) as error:
             reason = f"{type(error).__name__}: {error}"
             issues.append({"source_file": path.name, "csv_row": "", "timestamp": "",

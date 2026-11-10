@@ -235,6 +235,8 @@ def main():
             issues.extend(warnings)
             progress(f'  {metric}: matched {matched}/{len(aligned)}; unmatched {unmatched}.')
 
+        aligned['timestamp'] = (pd.to_datetime(aligned['_time'], utc=True).dt.strftime('%Y-%m-%dT%H:%M:%S'))
+
         destination = output_dir / f'{pid}_cgm_fitbit_aligned.csv'
         aligned.drop(columns=['_time']).to_csv(destination, index=False)
         totals['cgm_output'] += len(aligned)
