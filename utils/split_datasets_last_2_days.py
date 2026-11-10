@@ -1,6 +1,6 @@
-"""Split segmented time-series datasets into pastData and newData.
+"""Split aligned time-series datasets into pastData and newData.
 
-For each CSV in datasets/processedData/segmentedData:
+For each CSV in datasets/processedData/alignedData:
   1. Sort rows by time and trim the dataset to at most MAX_DAYS from its first
      timestamp.
   2. Put the final NEW_DAYS of the retained data in newData.
@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 # ---- Configuration ---------------------------------------------------------
-INPUT_DIR = Path("datasets/processedData/segmentedData")
+INPUT_DIR = Path("datasets/processedData/alignedData")
 OUTPUT_DIR = Path("datasets/processedData")
 SEPARATOR = ","
 TIMESTAMP_COLUMN = "timestamp"
