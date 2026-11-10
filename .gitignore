@@ -6,33 +6,8 @@ __pycache__/
 .venv/
 .python-version
 
-# Raw datasets
-datasets/rawData/fitbit/*
-
-# Processed datasets
-datasets/processedData/*/*
-!datasets/processedData/*/.gitkeep
-!datasets/processedData/alignedData/*
-
-# Generated reports
-datasets/reports/*/*
-!datasets/reports/*/.gitkeep
-
-======================================
-
-# Node.js / React dashboard
-dashboard/node_modules/
-dashboard/dist/
-
-# Local frontend environment variables
-dashboard/.env
-dashboard/.env.local
-dashboard/.env.*.local
-
 # npm debug logs
 npm-debug.log*
-
-======================================
 
 # Unfinished work
 unfinished/
