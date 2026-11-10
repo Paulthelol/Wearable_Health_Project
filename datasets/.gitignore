@@ -1,5 +1,5 @@
 # Raw datasets
-rawData/fitbit/*
+HUPA*/
 
 # Processed datasets
 processedData/*/*
