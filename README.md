@@ -7,22 +7,22 @@ of these scripts to see its arguments.
 
 | Script | Path arguments |
 | --- | --- |
-| `pipeline.py` | `--input`, `--output`, `--reports` |
-| `utils/normalize_cgm.py` | `--input`, `--output`, `--reports` |
-| `utils/normalize_fitbit.py` | `--input`, `--output`, `--reports` |
-| `utils/align_datasets.py` | `--cgm-input`, `--fitbit-input`, `--output`, `--reports` |
-| `utils/segment_datasets.py` | `--input`, `--output`, `--reports` |
-| `utils/process_datasets.py` | `--input`, `--output` |
-| `utils/split_datasets.py` | `--input`, `--output` |
-| `app/flagging/flagging.py` | Existing positional arguments: `input_dir output_dir` |
+| `pipeline.py` | `-i`/`--input`, `-o`/`--output`, `--reports` |
+| `utils/normalize_cgm.py` | `-i`/`--input`, `-o`/`--output`, `--reports` |
+| `utils/normalize_fitbit.py` | `-i`/`--input`, `-o`/`--output`, `--reports` |
+| `utils/align_datasets.py` | `--cgm-input`, `--fitbit-input`, `-o`/`--output`, `--reports` |
+| `utils/segment_datasets.py` | `-i`/`--input`, `-o`/`--output`, `--reports` |
+| `utils/process_datasets.py` | `-i`/`--input`, `-o`/`--output` |
+| `utils/split_datasets.py` | `-i`/`--input`, `-o`/`--output` |
+| `app/flagging/flagging.py` | `-i`/`--input`, `-o`/`--output`; positional `input_dir output_dir` also supported |
 
 Example shown below:
 
 ```sh
-python pipeline.py --input "datasets/rawData" --output "datasets/processedData" --reports "datasets/reports"
+python pipeline.py -i "datasets/rawData" -o "datasets/processedData" --reports "datasets/reports"
 python utils/process_datasets.py --input "datasets/initialData" --output "datasets/processedData"
 python utils/split_datasets.py --input "datasets/initialData" --output "datasets/processedData"
-python app/flagging/flagging.py "datasets/initialData" "datasets/processedData/flags"
+python app/flagging/flagging.py -i "datasets/initialData" -o "datasets/processedData/flags"
 ```
 
 The pipeline creates `cgm`, `fitbit`, `alignedData`, and `segmentedData`

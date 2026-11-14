@@ -71,8 +71,8 @@ def split_dataset(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Split datasets into training and testing CSVs.")
-    parser.add_argument("--input", type=Path, default=INPUT_DIR, help="Input CSV directory")
-    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="Parent directory for trainingData and testingData")
+    parser.add_argument("-i", "--input", type=Path, default=INPUT_DIR, help="Input CSV directory")
+    parser.add_argument("-o", "--output", type=Path, default=OUTPUT_DIR, help="Parent directory for trainingData and testingData")
     args = parser.parse_args()
     train_dir = args.output / "trainingData"
     test_dir = args.output / "testingData"

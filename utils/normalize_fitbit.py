@@ -539,8 +539,8 @@ def write_reports(reports_dir, results, issues, rejected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
 
-    parser.add_argument('--input', type=Path, default=INPUT_DIR)
-    parser.add_argument('--output', type=Path, default=OUTPUT_DIR)
+    parser.add_argument('-i', '--input', type=Path, default=INPUT_DIR)
+    parser.add_argument('-o', '--output', type=Path, default=OUTPUT_DIR)
     parser.add_argument('--reports', type=Path, default=REPORTS_DIR)
 
     args = parser.parse_args()
