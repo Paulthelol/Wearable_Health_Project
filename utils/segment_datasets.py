@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import pandas as pd
 
@@ -162,5 +163,14 @@ def process_directory(input_dir, output_dir, reports_dir=REPORTS_DIR):
     print(f"\nProcessing complete. Reports saved to {reports_dir}")
 
 
+def main():
+    parser = argparse.ArgumentParser(description="Segment aligned glucose datasets.")
+    parser.add_argument("--input", type=Path, default=INPUT_DIR, help="Aligned CSV directory")
+    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="Segmented CSV directory")
+    parser.add_argument("--reports", type=Path, default=REPORTS_DIR, help="Segmentation report directory")
+    args = parser.parse_args()
+    process_directory(args.input, args.output, args.reports)
+
+
 if __name__ == "__main__":
-    process_directory(INPUT_DIR, OUTPUT_DIR)
+    main()

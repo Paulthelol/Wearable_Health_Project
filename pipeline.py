@@ -1,4 +1,4 @@
-
+import argparse
 from pathlib import Path
 import subprocess
 import sys
@@ -19,6 +19,30 @@ PROCESSING_SCRIPTS = [
 # ---- Pipeline ---------------------------------------------------------------
 
 def main():
+    parser = argparse.ArgumentParser(description="Run the data preprocessing pipeline.")
+    parser.add_argument("--input", type=Path, default=Path("datasets/rawData"), help="Raw data directory")
+    parser.add_argument("--output", type=Path, default=Path("datasets/processedData"), help="Parent directory for processed datasets")
+    parser.add_argument("--reports", type=Path, default=Path("datasets/reports"), help="Parent directory for reports")
+    args = parser.parse_args()
+    script_arguments = {
+        "normalize_cgm.py": [
+            "--input", args.input, "--output", args.output / "cgm",
+            "--reports", args.reports / "cgm",
+        ],
+        "normalize_fitbit.py": [
+            "--input", args.input, "--output", args.output / "fitbit",
+            "--reports", args.reports / "fitbit",
+        ],
+        "align_datasets.py": [
+            "--cgm-input", args.output / "cgm", "--fitbit-input", args.output / "fitbit",
+            "--output", args.output / "alignedData", "--reports", args.reports / "alignedData",
+        ],
+        "segment_datasets.py": [
+            "--input", args.output / "alignedData", "--output", args.output / "segmentedData",
+            "--reports", args.reports / "segmentedData",
+        ],
+    }
+
     print("=" * 70)
     print("STARTING DATA PROCESSING PIPELINE")
     print("=" * 70)
@@ -35,7 +59,7 @@ def main():
 
         try:
             subprocess.run(
-                [sys.executable, str(script_path)],
+                [sys.executable, str(script_path), *map(str, script_arguments[script_name])],
                 cwd=PROJECT_ROOT,
                 check=True,
             )
