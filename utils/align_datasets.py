@@ -140,7 +140,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cgm-input', type=Path, default=CGM_INPUT_DIR, help='Normalized CGM directory')
     parser.add_argument('--fitbit-input', type=Path, default=FITBIT_INPUT_DIR, help='Normalized Fitbit directory')
-    parser.add_argument('--output', type=Path, default=OUTPUT_DIR, help='Aligned CSV directory')
+    parser.add_argument('-o', '--output', type=Path, default=OUTPUT_DIR, help='Aligned CSV directory')
     parser.add_argument('--reports', type=Path, default=REPORT_DIR, help='Alignment report directory')
     args = parser.parse_args()
 

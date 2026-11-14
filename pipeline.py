@@ -20,8 +20,8 @@ PROCESSING_SCRIPTS = [
 
 def main():
     parser = argparse.ArgumentParser(description="Run the data preprocessing pipeline.")
-    parser.add_argument("--input", type=Path, default=Path("datasets/rawData"), help="Raw data directory")
-    parser.add_argument("--output", type=Path, default=Path("datasets/processedData"), help="Parent directory for processed datasets")
+    parser.add_argument("-i", "--input", type=Path, default=Path("datasets/rawData"), help="Raw data directory")
+    parser.add_argument("-o", "--output", type=Path, default=Path("datasets/processedData"), help="Parent directory for processed datasets")
     parser.add_argument("--reports", type=Path, default=Path("datasets/reports"), help="Parent directory for reports")
     args = parser.parse_args()
     script_arguments = {

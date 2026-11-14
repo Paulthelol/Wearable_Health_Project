@@ -482,8 +482,8 @@ def resolve_directory(path):
 def main():
     """Coordinate file discovery, per-file normalization, patient merges, and reports."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, help="Override INPUT_DIR")
-    parser.add_argument("--output", type=Path, help="Override OUTPUT_DIR")
+    parser.add_argument("-i", "--input", type=Path, help="Override INPUT_DIR")
+    parser.add_argument("-o", "--output", type=Path, help="Override OUTPUT_DIR")
     parser.add_argument("--reports", type=Path, help="Override REPORTS_DIR")
     args = parser.parse_args()
 

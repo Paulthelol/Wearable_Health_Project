@@ -108,8 +108,8 @@ def process_dataframe(df):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Add physiological features and glucose targets to datasets.")
-    parser.add_argument("--input", type=Path, default=INPUT_DIR, help="Input CSV directory")
-    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="Processed CSV directory")
+    parser.add_argument("-i", "--input", type=Path, default=INPUT_DIR, help="Input CSV directory")
+    parser.add_argument("-o", "--output", type=Path, default=OUTPUT_DIR, help="Processed CSV directory")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
 
