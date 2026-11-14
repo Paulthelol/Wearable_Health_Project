@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -106,11 +107,15 @@ def process_dataframe(df):
 
 
 def main() -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Add physiological features and glucose targets to datasets.")
+    parser.add_argument("--input", type=Path, default=INPUT_DIR, help="Input CSV directory")
+    parser.add_argument("--output", type=Path, default=OUTPUT_DIR, help="Processed CSV directory")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
 
-    files = sorted(INPUT_DIR.glob("*.csv"))
+    files = sorted(args.input.glob("*.csv"))
     if not files:
-        print(f"No CSV files found in '{INPUT_DIR}'.")
+        print(f"No CSV files found in '{args.input}'.")
         return
     
     for path in files:
@@ -121,7 +126,7 @@ def main() -> None:
             # Apply transformations safely in isolation
             df_processed = process_dataframe(df)
             
-            df_processed.to_csv(OUTPUT_DIR / path.name, sep=SEPARATOR, index=False)
+            df_processed.to_csv(args.output / path.name, sep=SEPARATOR, index=False)
             print(f"  processed: {len(df)} rows, dropped: {len(df)-len(df_processed)} rows")
             
         except Exception as e:
