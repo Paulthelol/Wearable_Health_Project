@@ -40,6 +40,7 @@ Not a diagnostic tool - thresholds below are standard reference values used to
 point out patterns, not medical advice.
 
 Run on every patient file:  python flagging.py [input_dir] [output_dir]
+Or use named paths:  python flagging.py -i input_dir -o output_dir
 Replay the files as live data:  python flagging.py [input_dir] [output_dir] --live [N]
   (N readings per update, default 1 = one every 5 minutes, like a real sensor)
 Writes one CSV per check (glucose_range.csv, activity.csv, ...) plus summary.csv.
@@ -859,10 +860,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Flag CGM + wearable data.")
     parser.add_argument("input_dir", nargs="?", type=Path, default=INPUT_DIR)
     parser.add_argument("output_dir", nargs="?", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("-i", "--input", type=Path, help="Input CSV directory (overrides input_dir)")
+    parser.add_argument("-o", "--output", type=Path, help="Flag CSV directory (overrides output_dir)")
     parser.add_argument("--live", nargs="?", type=int, const=1, metavar="N",
                         help="replay each file as live data, N readings per update (default 1)")
     args = parser.parse_args()
-    input_dir, output_dir = args.input_dir, args.output_dir
+    input_dir = args.input if args.input is not None else args.input_dir
+    output_dir = args.output if args.output is not None else args.output_dir
 
     files = sorted(input_dir.glob("*.csv"))
     if not files:

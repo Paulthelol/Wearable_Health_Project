@@ -1,6 +1,7 @@
 """Align normalized Fitbit metrics independently to each participant's CGM timeline."""
 from __future__ import annotations
 
+import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
@@ -136,11 +137,18 @@ def align_metric(timeline, fitbit, metric, tolerance):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cgm-input', type=Path, default=CGM_INPUT_DIR, help='Normalized CGM directory')
+    parser.add_argument('--fitbit-input', type=Path, default=FITBIT_INPUT_DIR, help='Normalized Fitbit directory')
+    parser.add_argument('-o', '--output', type=Path, default=OUTPUT_DIR, help='Aligned CSV directory')
+    parser.add_argument('--reports', type=Path, default=REPORT_DIR, help='Alignment report directory')
+    args = parser.parse_args()
+
     if TOLERANCE_MINUTES < 0:
         raise ValueError('TOLERANCE_MINUTES must be nonnegative')
 
-    cgm_dir, fitbit_dir = resolve(CGM_INPUT_DIR), resolve(FITBIT_INPUT_DIR)
-    output_dir, report_dir = resolve(OUTPUT_DIR), resolve(REPORT_DIR)
+    cgm_dir, fitbit_dir = resolve(args.cgm_input), resolve(args.fitbit_input)
+    output_dir, report_dir = resolve(args.output), resolve(args.reports)
     output_dir.mkdir(parents=True, exist_ok=True)
     report_dir.mkdir(parents=True, exist_ok=True)
     report_path = report_dir / 'alignment_report.txt'
@@ -234,6 +242,8 @@ def main():
             ])
             issues.extend(warnings)
             progress(f'  {metric}: matched {matched}/{len(aligned)}; unmatched {unmatched}.')
+
+        aligned['timestamp'] = (pd.to_datetime(aligned['_time'], utc=True).dt.strftime('%Y-%m-%dT%H:%M:%S'))
 
         destination = output_dir / f'{pid}_cgm_fitbit_aligned.csv'
         aligned.drop(columns=['_time']).to_csv(destination, index=False)
