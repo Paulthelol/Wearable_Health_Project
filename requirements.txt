@@ -14,3 +14,7 @@ tabulate
 # Backend
 fastapi[standard]
 pydantic
+uvicorn
+
+# LLM
+google-genai

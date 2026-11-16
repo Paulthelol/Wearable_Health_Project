@@ -1,14 +1,20 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from dotenv import load_dotenv
+
+ENV_FILE = Path(__file__).resolve().parent / ".env.local"
+load_dotenv(ENV_FILE)
+
 from typing import Dict, List, Optional
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, TypeAdapter
 
-from data.data import HealthDataPoint
-from flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
+from api.analysis.routes import router as analysis_router
+from api.data.data import HealthDataPoint
+from api.flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
 
 DATASET_FOLDER = (Path("..") / "datasets" / "processedData" / "segmentedData").resolve()
@@ -29,6 +35,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(analysis_router)
 
 
 class FlagResponse(BaseModel):
