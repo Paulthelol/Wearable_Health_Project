@@ -1,12 +1,20 @@
 // For format details, see https://aka.ms/devcontainer.json. For config options, see the
 // README at: https://github.com/devcontainers/templates/tree/main/src/postgres
 {
-	"name": "Python 3 & PostgreSQL",
+	"name": "Wearable Health Detective",
 	"dockerComposeFile": "docker-compose.yml",
 	"service": "app",
 	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 
-	"postCreateCommand": "pip install --user -r requirements.txt"
+	"features": {
+		"ghcr.io/devcontainers/features/node:1": {
+		"version": "lts"
+		}
+	},
+
+	"forwardPorts": [5173, 8000, 5432],
+
+	"postCreateCommand": "pip install --user -r requirements.txt && cd dashboard && npm install"
 
 	// Features to add to the dev container. More info: https://containers.dev/features.
 	// "features": {},

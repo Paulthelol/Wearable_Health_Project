@@ -12,6 +12,7 @@ columns, same timestamp text):
   datasets/processedData/testingData/<name>.csv
 """
 
+import argparse
 from pathlib import Path
 
 import pandas as pd
@@ -69,14 +70,18 @@ def split_dataset(
 
 
 def main() -> None:
-    train_dir = OUTPUT_DIR / "trainingData"
-    test_dir = OUTPUT_DIR / "testingData"
+    parser = argparse.ArgumentParser(description="Split datasets into training and testing CSVs.")
+    parser.add_argument("-i", "--input", type=Path, default=INPUT_DIR, help="Input CSV directory")
+    parser.add_argument("-o", "--output", type=Path, default=OUTPUT_DIR, help="Parent directory for trainingData and testingData")
+    args = parser.parse_args()
+    train_dir = args.output / "trainingData"
+    test_dir = args.output / "testingData"
     train_dir.mkdir(parents=True, exist_ok=True)
     test_dir.mkdir(parents=True, exist_ok=True)
 
-    files = sorted(INPUT_DIR.glob("*.csv"))
+    files = sorted(args.input.glob("*.csv"))
     if not files:
-        print(f"No CSV files found in '{INPUT_DIR}'.")
+        print(f"No CSV files found in '{args.input}'.")
         return
 
     for path in files:

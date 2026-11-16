@@ -1,0 +1,11 @@
+# Raw datasets
+HUPA*/
+
+# Processed datasets
+processedData/*/*
+!processedData/*/.gitkeep
+!processedData/alignedData/*
+
+# Generated reports
+reports/*/*
+!reports/*/.gitkeep
