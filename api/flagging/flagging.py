@@ -191,11 +191,30 @@ def has(df: pd.DataFrame, *cols: str) -> bool:
 
 
 def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Map the segmented-data timestamp name to the flagger's canonical name."""
+    """Map API and segmented-data names to the flagger's canonical names."""
+    df = df.copy()
     if "timestamp" in df.columns:
         if "time" in df.columns:
             raise ValueError("Input cannot contain both 'time' and 'timestamp' columns")
         df = df.rename(columns={"timestamp": "time"})
+
+    if "bolus_volume_delivered" not in df.columns:
+        insulin_columns = [c for c in ("meal_insulin", "correction_insulin") if c in df.columns]
+        if insulin_columns:
+            insulin_fallback = df[insulin_columns].sum(axis=1, min_count=1)
+            if "rapid_insulin" in df.columns:
+                df["bolus_volume_delivered"] = df["rapid_insulin"].where(
+                    df["rapid_insulin"] > 0, insulin_fallback)
+            else:
+                df["bolus_volume_delivered"] = insulin_fallback
+        elif "rapid_insulin" in df.columns:
+            df["bolus_volume_delivered"] = df["rapid_insulin"]
+    if "carb_input" not in df.columns:
+        carb_columns = [c for c in ("carbs_grams", "carbs_portions") if c in df.columns]
+        if carb_columns:
+            df["carb_input"] = df[carb_columns[0]]
+            for column in carb_columns[1:]:
+                df["carb_input"] = df["carb_input"].where(df["carb_input"] > 0, df[column])
     return df
 
 
