@@ -23,6 +23,7 @@ data_manager: DataManager = DataManager()
 async def lifespan(app: FastAPI):
     # Load datasets
     data_manager.populate()
+    data_manager.fetch_live_data()
     yield
 
 
@@ -85,6 +86,25 @@ def get_history(patient_id: str) -> list[HealthDataPoint]:
     response_adapter = TypeAdapter(list[HealthDataPoint])
     history_models = response_adapter.validate_python(history_dicts, extra="ignore")
     return history_models
+
+
+@app.get(
+    "/v1/patients/{patient_id}/live",
+    response_model=list[HealthDataPoint]
+)
+def get_live_data(patient_id: str) -> list[HealthDataPoint]:
+    df = data_manager.get_live_data(patient_id)
+    if df is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient with live data not found"
+        )
+    
+    # Convert the dataframe to a list of HealthDataPoints
+    df_dict = df.to_dict(orient="records")
+    response_adapter = TypeAdapter(list[HealthDataPoint])
+    models = response_adapter.validate_python(df_dict, extra="ignore")
+    return models
 
 
 @app.post(
