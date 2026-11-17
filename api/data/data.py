@@ -35,7 +35,9 @@ class DataManager:
         # requests are analyzed as one continuing stream. This state is process-local:
         # it is lost on restart and isn't shared between server workers.
         self.monitors: dict[str, PatientMonitor] = {}
-        
+
+        self.live_data: dict[str, pd.DataFrame] = {}
+
     def populate(self, data_path: Path = HISTORICAL_DATA):
         for filepath in data_path.glob("*.csv"):
             patient_id = filepath.stem.split("_")[0]
@@ -44,11 +46,20 @@ class DataManager:
             monitor.add(df)
             monitor.learn_baselines = False
             self.monitors[patient_id] = monitor
-    
+
+    def fetch_live_data(self, data_path: Path = NEW_DATA):
+        for filepath in data_path.glob("*.csv"):
+            patient_id = filepath.stem.split("_")[0]
+            df = pd.read_csv(filepath).rename(columns={"timestamp": "time"})
+            self.live_data[patient_id] = df
+
     def get_monitor(self, patient_id: str) -> PatientMonitor | None:
         return self.monitors.get(patient_id)
-    
+
     def get_or_create_monitor(self, patient_id: str) -> PatientMonitor:
         if patient_id not in self.monitors:
             self.monitors[patient_id] = PatientMonitor()
         return self.monitors[patient_id]
+    
+    def get_live_data(self, patient_id: str) -> pd.DataFrame | None:
+        return self.live_data.get(patient_id)
