@@ -58,7 +58,7 @@ class DataManager:
 
     def get_or_create_monitor(self, patient_id: str) -> PatientMonitor:
         if patient_id not in self.monitors:
-            self.monitors[patient_id] = PatientMonitor()
+            self.monitors[patient_id] = PatientMonitor(patient_id)
         return self.monitors[patient_id]
     
     def get_live_data(self, patient_id: str) -> pd.DataFrame | None:
