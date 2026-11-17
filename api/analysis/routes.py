@@ -1,10 +1,10 @@
 from fastapi import APIRouter
 
-from api.analysis.models import (
+from analysis.models import (
     HealthAnalysisRequest,
     HealthAnalysisResponse,
 )
-from api.analysis.service import analyze_health_data
+from analysis.service import analyze_health_data
 
 
 router = APIRouter(
