@@ -12,25 +12,17 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, TypeAdapter
 
-from analysis.routes import router as analysis_router
-from data.data import HealthDataPoint
-from flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
+from api.analysis.routes import router as analysis_router
+from api.data.data import DataManager, HealthDataPoint
+from api.flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
 
-DATASET_FOLDER = (Path("..") / "datasets" / "processedData" / "segmentedData").resolve()
-
-
-# Keep a separate monitor for each patient so readings from multiple POST
-# requests are analyzed as one continuing stream. This state is process-local:
-# it is lost on restart and isn't shared between server workers.
-monitors: Dict[str, PatientMonitor] = {}
-
+data_manager: DataManager = DataManager()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    for i in range(1, 29):
-        # TODO: fetch data and populate monitors
-        pass
+    # Load datasets
+    data_manager.populate()
     yield
 
 
@@ -74,7 +66,7 @@ def serialize_flag(flag: Flag) -> FlagResponse:
     response_model=list[HealthDataPoint]
 )
 def get_history(patient_id: str) -> list[HealthDataPoint]:
-    monitor = monitors.get(patient_id)
+    monitor = data_manager.get_monitor(patient_id)
     if monitor is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -101,11 +93,7 @@ def get_history(patient_id: str) -> list[HealthDataPoint]:
 )
 def post_readings(patient_id: str, input_data: HealthDataPoint) -> ReadingsResponse:
     """Accept one patient reading and return flags produced by that update."""
-    monitor = monitors.get(patient_id)
-    if monitor is None:
-        # The first reading creates this patient's live monitor.
-        monitor = PatientMonitor(patient_id)
-        monitors[patient_id] = monitor
+    monitor = data_manager.get_or_create_monitor(patient_id)
 
     # PatientMonitor.add() expects a DataFrame, even for a single reading.
     row = pd.DataFrame([input_data.model_dump()])
