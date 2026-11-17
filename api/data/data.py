@@ -2,7 +2,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import pandas as pd
 from pydantic import BaseModel
+
+from api.flagging.flagging import PatientMonitor
 
 DATASET_FOLDER = (Path() / "datasets" / "processedData").resolve()
 HISTORICAL_DATA = DATASET_FOLDER / "pastData"
@@ -26,4 +29,26 @@ class HealthDataPoint(BaseModel):
     steps: Optional[float] = None
     calories: Optional[float] = None
 
-
+class DataManager:
+    def __init__(self):
+        # Keep a separate monitor for each patient so readings from multiple POST
+        # requests are analyzed as one continuing stream. This state is process-local:
+        # it is lost on restart and isn't shared between server workers.
+        self.monitors: dict[str, PatientMonitor] = {}
+        
+    def populate(self, data_path: Path = HISTORICAL_DATA):
+        for filepath in data_path.glob("*.csv"):
+            patient_id = filepath.stem.split("_")[0]
+            df = pd.read_csv(filepath).rename(columns={"timestamp": "time"})
+            monitor = PatientMonitor(patient_id)
+            monitor.add(df)
+            monitor.learn_baselines = False
+            self.monitors[patient_id] = monitor
+    
+    def get_monitor(self, patient_id: str) -> PatientMonitor | None:
+        return self.monitors.get(patient_id)
+    
+    def get_or_create_monitor(self, patient_id: str) -> PatientMonitor:
+        if patient_id not in self.monitors:
+            self.monitors[patient_id] = PatientMonitor()
+        return self.monitors[patient_id]

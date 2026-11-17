@@ -10,7 +10,7 @@ from google.genai.errors import APIError
 from google.genai import types
 from pydantic import ValidationError
 
-from analysis.models import (
+from api.analysis.models import (
     HealthAnalysisRequest,
     HealthAnalysisResponse,
 )
