@@ -12,9 +12,9 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, TypeAdapter
 
-from api.analysis.routes import router as analysis_router
-from api.data.data import HealthDataPoint
-from api.flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
+from analysis.routes import router as analysis_router
+from data.data import HealthDataPoint
+from flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
 
 
 DATASET_FOLDER = (Path("..") / "datasets" / "processedData" / "segmentedData").resolve()

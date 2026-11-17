@@ -4,6 +4,10 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+DATASET_FOLDER = (Path() / "datasets" / "processedData").resolve()
+HISTORICAL_DATA = DATASET_FOLDER / "pastData"
+NEW_DATA = DATASET_FOLDER / "newData"
+
 class HealthDataPoint(BaseModel):
     # Every reading needs a timestamp and glucose value; other sensor streams
     # are optional, and checks that need missing streams will be skipped.
