@@ -26,6 +26,59 @@ export async function getGlucose(patientId, { signal } = {}) {
   return { patientId, start: new Date(end - 24 * 60 * 60_000).toISOString(), end: new Date(end).toISOString(), readings, flags: activityFlags(readings) };
 }
 
+// "Live" demo readings: the 8 hours after the demo window, with a made-up
+// post-meal high so the live replay has something to flag.
+export async function getLive(patientId, { signal } = {}) {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  if (patientId !== 'DEMO001') throw new Error('Patient not found');
+  return Array.from({ length: 32 }, (_, n) => {
+    const i = n + 1;
+    const time = end + i * 15 * 60_000;
+    const meal = Math.max(0, 1 - Math.abs(i - 14) / 9); // peaks 3.5 h in
+    const glucose = Math.round(118 + 10 * Math.sin(i / 3) + 125 * meal);
+    const point = {
+      time: new Date(time).toISOString(), glucose,
+      heart_rate: Math.round(74 + 5 * Math.sin(i / 4)), calories: 21, steps: Math.round(60 + 50 * Math.sin(i / 2)),
+    };
+    return { timestamp: point.time, glucose, heartRate: point.heart_rate, calories: point.calories, steps: point.steps, source: point };
+  });
+}
+
+// Mirrors POST /readings: one glucose_range flag per out-of-range reading.
+export async function postReading(patientId, reading) {
+  const { glucose, time } = reading.source;
+  const low = glucose <= 70, high = glucose >= 180;
+  const critical = glucose < 54 || glucose > 250;
+  const flags = low || high ? [{
+    check: 'glucose_range', start: time, end: time, severity: critical ? 'critical' : 'warning',
+    details: { low: Number(low), high: Number(high), critical: Number(critical) }, value: glucose, duration_min: 5,
+  }] : [];
+  return { flags, ongoing: [] };
+}
+
+// Mirrors POST /analysis with a fixed example (no AI involved in demo mode).
+export async function analyze(patientId, payload, { signal } = {}) {
+  await new Promise(resolve => setTimeout(resolve, 700));
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const values = payload.readings.map(r => r.glucose);
+  const average = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+  return {
+    patient_id: patientId,
+    summary: `Demo example: across ${values.length} readings, glucose averaged ${average} mg/dL and ranged from ${Math.min(...values)} to ${Math.max(...values)} mg/dL.`,
+    observations: [
+      { category: 'Glucose', description: 'Most readings stayed within 70–180 mg/dL.', severity: 'info' },
+      ...(payload.flags.length + payload.ongoing.length
+        ? [{ category: 'Flags', description: `${payload.flags.length + payload.ongoing.length} flagged readings were included in this window.`, severity: 'warning' }]
+        : []),
+    ],
+    suggestions: [
+      { category: 'General wellness', suggestion: 'Keep logging meals and activity so patterns are easier to spot.', safety_note: null },
+    ],
+    warnings: [],
+    disclaimer: 'This analysis is informational and is not a substitute for professional medical advice.',
+  };
+}
+
 // The flags flagging.py's activity check sets on this data: each workout is a
 // stretch of calories above the usual range. Built from the readings so the
 // text always matches the chart.
