@@ -1,18 +1,24 @@
 
 import json
 import os
+import re
 from statistics import mean
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import HTTPException, status
 from google import genai
-from google.genai.errors import APIError
 from google.genai import types
-from pydantic import ValidationError
+from pydantic import BaseModel
 
+from api.analysis.correlations import activity_correlations
+from api.analysis.evidence import EVIDENCE
+from api.analysis.guidance import assess_glucose
 from api.analysis.models import (
     HealthAnalysisRequest,
     HealthAnalysisResponse,
+    Observation,
+    Suggestion,
+    Warning,
 )
 
 import logging
@@ -49,8 +55,86 @@ Guidelines:
 10. Suggestions should be conservative, educational, and focused on general
     wellness. Do not present lifestyle suggestions as medical treatment.
 
+Evidence rules:
+11. The "evidence" list is your only source of clinical thresholds and goals.
+    Do not use thresholds from memory.
+12. Add an evidence ID to an item only if that entry's claim directly supports
+    it, and respect the entry's limits. Items that only describe the supplied
+    readings need no ID.
+13. Do not forecast future glucose values or the chance of future events.
+14. Counts of readings are not percent of time. Do not judge time-in-range
+    goals from them.
+15. Findings from research studies describe study groups. Do not use them to
+    label this patient's readings normal or abnormal.
+16. "rule_findings" are already shown to the user. Do not repeat or
+    contradict them. Explain the patterns around them.
+17. "activity_correlations" are calculated by the application and already
+    shown. Do not calculate or claim other links between glucose and heart
+    rate, steps or calories, and never describe a link as cause and effect.
+18. Do not say a 24-hour coefficient of variation meets or misses a clinical
+    target.
+
 Return a structured response using the provided response schema.
 """
+
+
+# Final check on model output, used when exercise is not considered safe.
+ACTIVITY_WORDS = re.compile(
+    r"\b(exercis\w*|walk\w*|run|running|jog\w*|cycl(e|ing)|bik(e|ing)|swim\w*|"
+    r"hik(e|ing)|danc(e|ing)|gym|work(ing)?[ -]?out\w*|physical\w* activ\w*|"
+    r"activity|active|sports?|strength|weight ?lifting|yoga|stretch\w*|"
+    r"moving|move more|(more|daily|\d+) steps)\b",
+    re.IGNORECASE,
+)
+ADVICE_CUES = re.compile(
+    r"\b(should|could|may want|might want|try|consider\w*|recommend\w*|advis\w*|"
+    r"encourag\w*|aim|start|begin|go|take|get|add|increase|do|keep|stay|"
+    r"help\w*|benefit\w*)\b|"
+    r"^\W*(walk|run|jog|cycle|bike|swim|hike|dance|exercise|stretch|move)\b",
+    re.IGNORECASE,
+)
+SUMMARY_FALLBACK = "See the observations, suggestions and warnings below."
+
+
+def recommends_activity(text: str) -> bool:
+    """True if any sentence pairs an activity with advice."""
+
+    return any(
+        ACTIVITY_WORDS.search(sentence) and ADVICE_CUES.search(sentence)
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n+", text)
+    )
+
+
+# Restricts citations to IDs that exist in evidence.py.
+EvidenceId = Literal[tuple(EVIDENCE)]
+
+
+DISCLAIMER = (
+    "This demonstration summary is AI-generated and is not medical advice "
+    "or a diagnosis. Follow your care plan and contact a "
+    "healthcare professional with concerns."
+)
+
+
+class GroundedObservation(Observation):
+    evidence_ids: List[EvidenceId]
+
+
+class GroundedSuggestion(Suggestion):
+    evidence_ids: List[EvidenceId]
+
+
+class GroundedWarning(Warning):
+    evidence_ids: List[EvidenceId]
+
+
+class GroundedAnalysis(BaseModel):
+    """Shape requested from Gemini, before conversion to the API response."""
+
+    summary: str
+    observations: List[GroundedObservation]
+    suggestions: List[GroundedSuggestion]
+    warnings: List[GroundedWarning]
 
 
 # Initialize the client only when it is first needed.
@@ -131,15 +215,53 @@ def summarize_readings(
     }
 
 
+def count_glucose_ranges(
+    readings: List[Dict[str, Any]],
+) -> Dict[str, int]:
+    """Count readings per glucose range (mg/dL), so the model need not."""
+
+    values = [r["glucose"] for r in readings if r.get("glucose") is not None]
+
+    return {
+        "total": len(values),
+        "below_54": sum(v < 54 for v in values),
+        "from_54_to_below_70": sum(54 <= v < 70 for v in values),
+        "from_70_to_180": sum(70 <= v <= 180 for v in values),
+        "above_180": sum(v > 180 for v in values),
+    }
+
+
+def add_citations(text: str, evidence_ids: List[str]) -> str:
+    """Append readable citations, taken from our records, not the model."""
+
+    sources = [
+        f"{EVIDENCE[i]['title']}, {EVIDENCE[i]['locator']}, "
+        f"{EVIDENCE[i]['url']}"
+        for i in dict.fromkeys(evidence_ids)
+    ]
+
+    if not sources:
+        return text
+
+    return f"{text} (Source: {'; '.join(sources)})"
+
+
 def build_analysis_payload(
     patient_id: str,
     input_data: HealthAnalysisRequest,
 ) -> Dict[str, Any]:
     """Build the information sent to Gemini."""
 
+    health_data = summarize_readings(input_data)
+
+    # patient_id is not sent: the model does not need it.
     return {
-        "patient_id": patient_id,
-        "health_data": summarize_readings(input_data),
+        "health_data": health_data,
+        "glucose_range_counts": count_glucose_ranges(health_data["readings"]),
+        "evidence": [
+            {"id": key, "claim": e["claim"], "limits": e["limits"]}
+            for key, e in EVIDENCE.items()
+        ],
         "flags": [
             flag.model_dump(mode="json")
             for flag in input_data.flags
@@ -149,6 +271,71 @@ def build_analysis_payload(
             for flag in input_data.ongoing
         ],
     }
+
+
+def remove_activity_advice(result: "GroundedAnalysis") -> "GroundedAnalysis":
+    """Drop activity recommendations from every generated field."""
+
+    summary = " ".join(
+        sentence
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n+", result.summary)
+        if not recommends_activity(sentence)
+    )
+    cleaned = result.model_copy(update={
+        "summary": summary or SUMMARY_FALLBACK,
+        "observations": [
+            i for i in result.observations
+            if not recommends_activity(f"{i.category}. {i.description}")
+        ],
+        # Any mention of activity in a suggestion counts as recommending it.
+        "suggestions": [
+            i for i in result.suggestions
+            if not ACTIVITY_WORDS.search(
+                f"{i.category}. {i.suggestion} {i.safety_note or ''}"
+            )
+        ],
+        "warnings": [
+            i for i in result.warnings
+            if not recommends_activity(i.message)
+        ],
+    })
+
+    if cleaned != result:
+        logger.warning("Removed activity advice from the model output.")
+
+    return cleaned
+
+
+def build_fallback_response(
+    patient_id: str,
+    input_data: HealthAnalysisRequest,
+    observations: List[Observation],
+    warnings: List[Warning],
+    suggestions: List[Suggestion],
+) -> HealthAnalysisResponse:
+    """Return the application's own results when Gemini cannot be used."""
+
+    summary = (
+        "AI summary unavailable. The results below come from the application's "
+        "own rules and calculations."
+    )
+    flags = input_data.flags + input_data.ongoing
+
+    if any(f.severity == "critical" for f in flags):
+        warnings = warnings + [Warning(
+            severity="critical",
+            message="A critical health flag was reported. Follow your care plan "
+            "and contact a healthcare professional if needed.",
+        )]
+
+    return HealthAnalysisResponse(
+        patient_id=patient_id,
+        summary=summary,
+        observations=observations,
+        suggestions=suggestions,
+        warnings=warnings,
+        disclaimer=DISCLAIMER,
+    )
 
 
 async def analyze_health_data(
@@ -165,47 +352,81 @@ async def analyze_health_data(
 
     payload = build_analysis_payload(patient_id, input_data)
 
+    rule_warnings, rule_suggestions = assess_glucose(
+        input_data.readings,
+        input_data.flags + input_data.ongoing,
+    )
+    exercise_allowed = any(x.category == "exercise" for x in rule_suggestions)
+    correlations = activity_correlations(input_data.readings)
+    payload["activity_correlations"] = [c.description for c in correlations]
+    payload["rule_findings"] = {
+        "warnings": [w.model_dump() for w in rule_warnings],
+        "suggestions": [x.model_dump() for x in rule_suggestions],
+    }
+
     model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    client = get_gemini_client()
 
     try:
+        client = get_gemini_client()
         response = await client.aio.models.generate_content(
             model=model,
             contents=json.dumps(payload, ensure_ascii=False),
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
                 response_mime_type="application/json",
-                response_schema=HealthAnalysisResponse,
-                temperature=0.3,
+                response_schema=GroundedAnalysis,
+                temperature=0.2,
             ),
         )
 
-    except APIError as exc:
-        logger.exception(
-            "Gemini API request failed. Code: %s, Message: %s",
-            getattr(exc, "code", None),
-            getattr(exc, "message", str(exc)),
-        )
-
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The Gemini API returned an error.",
-        ) from exc
-
-    # Retrieve the response parsed against the Pydantic schema.
-    try:
+        # Retrieve the response parsed against the Pydantic schema.
         if response.parsed is None:
             raise ValueError("Gemini returned an empty structured response.")
 
-        result = HealthAnalysisResponse.model_validate(response.parsed)
+        grounded = GroundedAnalysis.model_validate(response.parsed)
 
-        # Always use the patient ID supplied in the API request.
-        return result.model_copy(
-            update={"patient_id": patient_id}
+        # Model-written activity advice is kept only if the safety checks pass.
+        if not exercise_allowed:
+            grounded = remove_activity_advice(grounded)
+
+        return HealthAnalysisResponse(
+            patient_id=patient_id,
+            summary=grounded.summary,
+            observations=correlations + [
+                Observation(
+                    category=i.category,
+                    description=add_citations(i.description, i.evidence_ids),
+                    severity=i.severity,
+                )
+                for i in grounded.observations
+            ],
+            suggestions=rule_suggestions + [
+                Suggestion(
+                    category=i.category,
+                    suggestion=add_citations(i.suggestion, i.evidence_ids),
+                    safety_note=i.safety_note,
+                )
+                for i in grounded.suggestions
+            ],
+            warnings=rule_warnings + [
+                Warning(
+                    severity=i.severity,
+                    message=add_citations(i.message, i.evidence_ids),
+                )
+                for i in grounded.warnings
+            ],
+            disclaimer=DISCLAIMER,
         )
 
-    except (ValidationError, ValueError, TypeError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The Gemini API response did not match the expected format.",
-        ) from exc
+    # Broad on purpose for the demo: configuration, network, API and response
+    # format problems all fall back. The cause is logged.
+    except Exception:
+        logger.exception("Gemini analysis failed; returning fallback results.")
+
+        return build_fallback_response(
+            patient_id,
+            input_data,
+            correlations,
+            rule_warnings,
+            rule_suggestions,
+        )
