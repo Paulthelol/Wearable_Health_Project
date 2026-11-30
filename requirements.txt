@@ -5,6 +5,7 @@ matplotlib
 numpy
 scikit-learn
 xgboost
+torch
 
 # Jupyter
 jupyter
