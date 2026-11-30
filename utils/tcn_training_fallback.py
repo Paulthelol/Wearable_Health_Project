@@ -106,6 +106,8 @@ def load_windows(
     horizon_minutes: int,
     tolerance_minutes: int,
     aligned_data_dir: Path | None,
+    validation_patient: str | None = None,
+    test_patient: str | None = None,
 ):
     segmented_dir = ensure_segmented_data(repo_root, aligned_data_dir=aligned_data_dir)
     files = find_segmented_files(segmented_dir)
@@ -119,7 +121,11 @@ def load_windows(
         tolerance_minutes=tolerance_minutes,
     )
     patient_ids = sorted(prepared["patient_id"].unique().tolist())
-    train_patients, validation_patients, test_patients = patient_split_for_tcn(patient_ids)
+    train_patients, validation_patients, test_patients = patient_split_for_tcn(
+        patient_ids,
+        validation_patient=validation_patient,
+        test_patient=test_patient,
+    )
     train_mask = np.array([item[0] in train_patients for item in meta], dtype=bool)
     validation_mask = np.array([item[0] in validation_patients for item in meta], dtype=bool)
     test_mask = np.array([item[0] in test_patients for item in meta], dtype=bool)
@@ -176,6 +182,18 @@ def main() -> None:
         "--patients",
         type=str,
         default=",".join(str(patient) for patient in sorted(DEFAULT_PATIENTS)),
+    )
+    parser.add_argument(
+        "--validation-patient",
+        type=str,
+        default=None,
+        help="Patient ID to reserve for validation (for example, 11P).",
+    )
+    parser.add_argument(
+        "--test-patient",
+        type=str,
+        default=None,
+        help="Patient ID to reserve for testing (for example, 15P).",
     )
     parser.add_argument("--history-length", type=int, default=12)
     parser.add_argument("--horizon-minutes", type=int, default=30)
@@ -234,6 +252,8 @@ def main() -> None:
         horizon_minutes=args.horizon_minutes,
         tolerance_minutes=args.tolerance_minutes,
         aligned_data_dir=args.aligned_data_dir,
+        validation_patient=args.validation_patient,
+        test_patient=args.test_patient,
     )
     X_scaled, scaler = scale_windows(dataset)
     X = dataset["X"]

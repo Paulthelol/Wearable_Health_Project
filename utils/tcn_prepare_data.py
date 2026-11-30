@@ -168,7 +168,23 @@ def build_tcn_windows(
     return X, y, meta
 
 
-def patient_split_for_tcn(patient_ids: list[str]) -> tuple[list[str], list[str], list[str]]:
+def patient_split_for_tcn(
+    patient_ids: list[str],
+    validation_patient: str | None = None,
+    test_patient: str | None = None,
+) -> tuple[list[str], list[str], list[str]]:
+    if validation_patient is not None or test_patient is not None:
+        if validation_patient is None or test_patient is None:
+            raise ValueError("Both validation and test patients must be specified together.")
+        if validation_patient == test_patient:
+            raise ValueError("Validation and test patients must be different.")
+        unavailable = {validation_patient, test_patient} - set(patient_ids)
+        if unavailable:
+            raise ValueError(f"Validation/test patients have no usable data: {sorted(unavailable)}")
+        held_out = {validation_patient, test_patient}
+        train_ids = [patient_id for patient_id in sorted(patient_ids) if patient_id not in held_out]
+        return train_ids, [validation_patient], [test_patient]
+
     # Match the XGBoost notebook split exactly: sorted IDs shuffled with
     # random.Random(42), first n-2 train, then 1 validation, then 1 test.
     patient_ids = sorted(patient_ids)
