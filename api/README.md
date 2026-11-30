@@ -90,7 +90,7 @@ UTDesignWearableHealthDetective/
 
 - Python 3.11 or later
 - pip
-- A Google Gemini API key
+- A Google Gemini API key for AI-generated summaries
 
 ### Installation
 
@@ -296,10 +296,10 @@ The analysis endpoint returns a structured response:
 
 **Possible Responses:**
 
-- `200 OK` — Analysis generated successfully.
+- `200 OK` — Analysis results. If the Gemini API key is missing, the Gemini
+  request fails, or the response is invalid, the service returns local
+  findings and a summary beginning with `AI summary unavailable.`
 - `400 Bad Request` — No health readings provided.
-- `502 Bad Gateway` — Gemini API returned an error or an invalid response.
-- `503 Service Unavailable` — Gemini API key is not configured.
 - `422 Unprocessable Entity` — Request validation failed.
 
 ## Gemini Integration
@@ -315,10 +315,13 @@ The analysis workflow is:
    - Minimum
    - Maximum
    - Average
-4. Combine the readings, statistics, and health flags into an analysis payload.
+4. Combine readings, statistics, health flags, glucose range counts, local
+   findings, activity correlations, and curated evidence into the payload.
+   The patient ID stays on the server.
 5. Submit the payload to Gemini along with a system prompt defining analysis and safety guidelines.
-6. Request a structured JSON response using the `HealthAnalysisResponse` Pydantic schema.
-7. Validate the generated response before returning it to the client.
+6. Request and validate structured JSON using the `GroundedAnalysis` schema.
+7. Filter activity advice when the local exercise checks fail, add citations,
+   and combine the model output and local findings into a `HealthAnalysisResponse`.
 
 ### Analysis Guidelines
 
@@ -372,18 +375,17 @@ curl -X POST \
   -d @test_request.json
 ```
 
-A successful request should return a JSON response containing the generated health analysis.
+A successful request returns the analysis response as JSON.
 
 ### Troubleshooting
 
 | Status | Possible Cause |
 |---|---|
+| `200` with `AI summary unavailable.` | The service returned local findings after Gemini setup, request, or response processing failed |
 | `400` | Required health readings were not provided |
 | `422` | Request body does not match the expected Pydantic schema |
-| `502` | Gemini returned an API error or an invalid structured response |
-| `503` | Gemini API key is missing from the environment configuration |
 
-If Gemini returns a `503 UNAVAILABLE` error, the model may be experiencing temporary high demand. Check the Uvicorn terminal for the underlying provider error before changing the request or API configuration.
+Check the Uvicorn logs for the cause of the Gemini fallback.
 
 ## Implementation Notes
 
@@ -391,7 +393,7 @@ If Gemini returns a `503 UNAVAILABLE` error, the model may be experiencing tempo
 - **Single-process state:** In-memory monitors are not shared between multiple Uvicorn worker processes.
 - **Gemini availability:** AI-generated analysis depends on the availability and quota of the configured Gemini model.
 - **Missing sensor values:** Optional sensor measurements may be omitted from descriptive statistics when their values are `null`.
-- **Structured AI responses:** Gemini output is validated against the backend's Pydantic response model before being returned to the client.
+- **Structured AI responses:** The service validates Gemini output before building the API response.
 - **Data loading:** Patient dataset initialization and loading should be completed as part of the application lifecycle before relying on preloaded patient history.
 
 ---

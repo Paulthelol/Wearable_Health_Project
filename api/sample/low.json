@@ -1,0 +1,2022 @@
+{
+  "readings": [
+    {
+      "time": "2026-11-27T17:29:00",
+      "glucose": 115.0,
+      "heart_rate": 70,
+      "steps": 68,
+      "calories": 8.9
+    },
+    {
+      "time": "2026-11-27T17:34:00",
+      "glucose": 115.5,
+      "heart_rate": 70,
+      "steps": 68,
+      "calories": 9.3
+    },
+    {
+      "time": "2026-11-27T17:39:00",
+      "glucose": 116.0,
+      "heart_rate": 71,
+      "steps": 68,
+      "calories": 8.4
+    },
+    {
+      "time": "2026-11-27T17:44:00",
+      "glucose": 116.5,
+      "heart_rate": 74,
+      "steps": 68,
+      "calories": 9.5
+    },
+    {
+      "time": "2026-11-27T17:49:00",
+      "glucose": 116.9,
+      "heart_rate": 73,
+      "steps": 68,
+      "calories": 8.8
+    },
+    {
+      "time": "2026-11-27T17:54:00",
+      "glucose": 117.3,
+      "heart_rate": 75,
+      "steps": 68,
+      "calories": 10.1
+    },
+    {
+      "time": "2026-11-27T17:59:00",
+      "glucose": 117.6,
+      "heart_rate": 92,
+      "steps": 291,
+      "calories": 20.2
+    },
+    {
+      "time": "2026-11-27T18:04:00",
+      "glucose": 117.8,
+      "heart_rate": 95,
+      "steps": 291,
+      "calories": 21.0
+    },
+    {
+      "time": "2026-11-27T18:09:00",
+      "glucose": 118.0,
+      "heart_rate": 97,
+      "steps": 291,
+      "calories": 20.4
+    },
+    {
+      "time": "2026-11-27T18:14:00",
+      "glucose": 118.0,
+      "heart_rate": 96,
+      "steps": 291,
+      "calories": 20.9
+    },
+    {
+      "time": "2026-11-27T18:19:00",
+      "glucose": 118.0,
+      "heart_rate": 93,
+      "steps": 291,
+      "calories": 20.7
+    },
+    {
+      "time": "2026-11-27T18:24:00",
+      "glucose": 117.8,
+      "heart_rate": 96,
+      "steps": 291,
+      "calories": 21.2
+    },
+    {
+      "time": "2026-11-27T18:29:00",
+      "glucose": 117.6,
+      "heart_rate": 104,
+      "steps": 391,
+      "calories": 25.7
+    },
+    {
+      "time": "2026-11-27T18:34:00",
+      "glucose": 117.3,
+      "heart_rate": 101,
+      "steps": 391,
+      "calories": 25.0
+    },
+    {
+      "time": "2026-11-27T18:39:00",
+      "glucose": 116.9,
+      "heart_rate": 106,
+      "steps": 391,
+      "calories": 25.4
+    },
+    {
+      "time": "2026-11-27T18:44:00",
+      "glucose": 116.5,
+      "heart_rate": 102,
+      "steps": 391,
+      "calories": 25.6
+    },
+    {
+      "time": "2026-11-27T18:49:00",
+      "glucose": 116.0,
+      "heart_rate": 105,
+      "steps": 391,
+      "calories": 25.9
+    },
+    {
+      "time": "2026-11-27T18:54:00",
+      "glucose": 115.5,
+      "heart_rate": 103,
+      "steps": 391,
+      "calories": 25.4
+    },
+    {
+      "time": "2026-11-27T18:59:00",
+      "glucose": 115.0,
+      "heart_rate": 68,
+      "steps": 32,
+      "calories": 8.2
+    },
+    {
+      "time": "2026-11-27T19:04:00",
+      "glucose": 114.5,
+      "heart_rate": 68,
+      "steps": 32,
+      "calories": 7.4
+    },
+    {
+      "time": "2026-11-27T19:09:00",
+      "glucose": 114.0,
+      "heart_rate": 68,
+      "steps": 32,
+      "calories": 6.7
+    },
+    {
+      "time": "2026-11-27T19:14:00",
+      "glucose": 113.5,
+      "heart_rate": 65,
+      "steps": 32,
+      "calories": 8.0
+    },
+    {
+      "time": "2026-11-27T19:19:00",
+      "glucose": 113.1,
+      "heart_rate": 71,
+      "steps": 32,
+      "calories": 7.8
+    },
+    {
+      "time": "2026-11-27T19:24:00",
+      "glucose": 112.7,
+      "heart_rate": 68,
+      "steps": 32,
+      "calories": 6.9
+    },
+    {
+      "time": "2026-11-27T19:29:00",
+      "glucose": 112.4,
+      "heart_rate": 78,
+      "steps": 130,
+      "calories": 13.5
+    },
+    {
+      "time": "2026-11-27T19:34:00",
+      "glucose": 112.2,
+      "heart_rate": 80,
+      "steps": 130,
+      "calories": 12.6
+    },
+    {
+      "time": "2026-11-27T19:39:00",
+      "glucose": 112.0,
+      "heart_rate": 80,
+      "steps": 130,
+      "calories": 12.0
+    },
+    {
+      "time": "2026-11-27T19:44:00",
+      "glucose": 112.0,
+      "heart_rate": 78,
+      "steps": 130,
+      "calories": 13.4
+    },
+    {
+      "time": "2026-11-27T19:49:00",
+      "glucose": 112.0,
+      "heart_rate": 78,
+      "steps": 130,
+      "calories": 12.4
+    },
+    {
+      "time": "2026-11-27T19:54:00",
+      "glucose": 112.2,
+      "heart_rate": 77,
+      "steps": 130,
+      "calories": 12.6
+    },
+    {
+      "time": "2026-11-27T19:59:00",
+      "glucose": 112.4,
+      "heart_rate": 74,
+      "steps": 60,
+      "calories": 8.0
+    },
+    {
+      "time": "2026-11-27T20:04:00",
+      "glucose": 112.7,
+      "heart_rate": 73,
+      "steps": 60,
+      "calories": 9.6
+    },
+    {
+      "time": "2026-11-27T20:09:00",
+      "glucose": 113.1,
+      "heart_rate": 73,
+      "steps": 60,
+      "calories": 9.5
+    },
+    {
+      "time": "2026-11-27T20:14:00",
+      "glucose": 113.5,
+      "heart_rate": 73,
+      "steps": 60,
+      "calories": 9.0
+    },
+    {
+      "time": "2026-11-27T20:19:00",
+      "glucose": 114.0,
+      "heart_rate": 71,
+      "steps": 60,
+      "calories": 8.9
+    },
+    {
+      "time": "2026-11-27T20:24:00",
+      "glucose": 114.5,
+      "heart_rate": 68,
+      "steps": 60,
+      "calories": 9.7
+    },
+    {
+      "time": "2026-11-27T20:29:00",
+      "glucose": 115.0,
+      "heart_rate": 91,
+      "steps": 253,
+      "calories": 18.0
+    },
+    {
+      "time": "2026-11-27T20:34:00",
+      "glucose": 115.5,
+      "heart_rate": 90,
+      "steps": 253,
+      "calories": 18.6
+    },
+    {
+      "time": "2026-11-27T20:39:00",
+      "glucose": 116.0,
+      "heart_rate": 89,
+      "steps": 253,
+      "calories": 18.3
+    },
+    {
+      "time": "2026-11-27T20:44:00",
+      "glucose": 116.5,
+      "heart_rate": 91,
+      "steps": 253,
+      "calories": 18.9
+    },
+    {
+      "time": "2026-11-27T20:49:00",
+      "glucose": 116.9,
+      "heart_rate": 91,
+      "steps": 253,
+      "calories": 18.6
+    },
+    {
+      "time": "2026-11-27T20:54:00",
+      "glucose": 117.3,
+      "heart_rate": 87,
+      "steps": 253,
+      "calories": 18.1
+    },
+    {
+      "time": "2026-11-27T20:59:00",
+      "glucose": 117.6,
+      "heart_rate": 102,
+      "steps": 389,
+      "calories": 25.6
+    },
+    {
+      "time": "2026-11-27T21:04:00",
+      "glucose": 117.8,
+      "heart_rate": 106,
+      "steps": 389,
+      "calories": 26.0
+    },
+    {
+      "time": "2026-11-27T21:09:00",
+      "glucose": 118.0,
+      "heart_rate": 106,
+      "steps": 389,
+      "calories": 26.1
+    },
+    {
+      "time": "2026-11-27T21:14:00",
+      "glucose": 118.0,
+      "heart_rate": 102,
+      "steps": 389,
+      "calories": 26.1
+    },
+    {
+      "time": "2026-11-27T21:19:00",
+      "glucose": 118.0,
+      "heart_rate": 105,
+      "steps": 389,
+      "calories": 24.6
+    },
+    {
+      "time": "2026-11-27T21:24:00",
+      "glucose": 117.8,
+      "heart_rate": 101,
+      "steps": 389,
+      "calories": 24.5
+    },
+    {
+      "time": "2026-11-27T21:29:00",
+      "glucose": 117.6,
+      "heart_rate": 90,
+      "steps": 230,
+      "calories": 17.0
+    },
+    {
+      "time": "2026-11-27T21:34:00",
+      "glucose": 117.3,
+      "heart_rate": 86,
+      "steps": 230,
+      "calories": 17.7
+    },
+    {
+      "time": "2026-11-27T21:39:00",
+      "glucose": 116.9,
+      "heart_rate": 87,
+      "steps": 230,
+      "calories": 16.6
+    },
+    {
+      "time": "2026-11-27T21:44:00",
+      "glucose": 116.5,
+      "heart_rate": 86,
+      "steps": 230,
+      "calories": 17.6
+    },
+    {
+      "time": "2026-11-27T21:49:00",
+      "glucose": 116.0,
+      "heart_rate": 86,
+      "steps": 230,
+      "calories": 17.0
+    },
+    {
+      "time": "2026-11-27T21:54:00",
+      "glucose": 115.5,
+      "heart_rate": 89,
+      "steps": 230,
+      "calories": 17.4
+    },
+    {
+      "time": "2026-11-27T21:59:00",
+      "glucose": 115.0,
+      "heart_rate": 88,
+      "steps": 241,
+      "calories": 18.0
+    },
+    {
+      "time": "2026-11-27T22:04:00",
+      "glucose": 114.5,
+      "heart_rate": 86,
+      "steps": 241,
+      "calories": 17.8
+    },
+    {
+      "time": "2026-11-27T22:09:00",
+      "glucose": 114.0,
+      "heart_rate": 89,
+      "steps": 241,
+      "calories": 17.4
+    },
+    {
+      "time": "2026-11-27T22:14:00",
+      "glucose": 113.5,
+      "heart_rate": 87,
+      "steps": 241,
+      "calories": 18.8
+    },
+    {
+      "time": "2026-11-27T22:19:00",
+      "glucose": 113.1,
+      "heart_rate": 89,
+      "steps": 241,
+      "calories": 17.5
+    },
+    {
+      "time": "2026-11-27T22:24:00",
+      "glucose": 112.7,
+      "heart_rate": 90,
+      "steps": 241,
+      "calories": 18.7
+    },
+    {
+      "time": "2026-11-27T22:29:00",
+      "glucose": 112.4,
+      "heart_rate": 95,
+      "steps": 333,
+      "calories": 21.7
+    },
+    {
+      "time": "2026-11-27T22:34:00",
+      "glucose": 112.2,
+      "heart_rate": 96,
+      "steps": 333,
+      "calories": 23.1
+    },
+    {
+      "time": "2026-11-27T22:39:00",
+      "glucose": 112.0,
+      "heart_rate": 96,
+      "steps": 333,
+      "calories": 23.1
+    },
+    {
+      "time": "2026-11-27T22:44:00",
+      "glucose": 112.0,
+      "heart_rate": 99,
+      "steps": 333,
+      "calories": 22.7
+    },
+    {
+      "time": "2026-11-27T22:49:00",
+      "glucose": 112.0,
+      "heart_rate": 97,
+      "steps": 333,
+      "calories": 23.6
+    },
+    {
+      "time": "2026-11-27T22:54:00",
+      "glucose": 112.2,
+      "heart_rate": 100,
+      "steps": 333,
+      "calories": 22.7
+    },
+    {
+      "time": "2026-11-27T22:59:00",
+      "glucose": 112.4,
+      "heart_rate": 83,
+      "steps": 194,
+      "calories": 16.0
+    },
+    {
+      "time": "2026-11-27T23:04:00",
+      "glucose": 112.7,
+      "heart_rate": 84,
+      "steps": 194,
+      "calories": 15.9
+    },
+    {
+      "time": "2026-11-27T23:09:00",
+      "glucose": 113.1,
+      "heart_rate": 83,
+      "steps": 194,
+      "calories": 16.0
+    },
+    {
+      "time": "2026-11-27T23:14:00",
+      "glucose": 113.5,
+      "heart_rate": 82,
+      "steps": 194,
+      "calories": 15.3
+    },
+    {
+      "time": "2026-11-27T23:19:00",
+      "glucose": 114.0,
+      "heart_rate": 87,
+      "steps": 194,
+      "calories": 16.5
+    },
+    {
+      "time": "2026-11-27T23:24:00",
+      "glucose": 114.5,
+      "heart_rate": 83,
+      "steps": 194,
+      "calories": 16.4
+    },
+    {
+      "time": "2026-11-27T23:29:00",
+      "glucose": 115.0,
+      "heart_rate": 75,
+      "steps": 107,
+      "calories": 12.2
+    },
+    {
+      "time": "2026-11-27T23:34:00",
+      "glucose": 115.5,
+      "heart_rate": 77,
+      "steps": 107,
+      "calories": 11.2
+    },
+    {
+      "time": "2026-11-27T23:39:00",
+      "glucose": 116.0,
+      "heart_rate": 74,
+      "steps": 107,
+      "calories": 10.4
+    },
+    {
+      "time": "2026-11-27T23:44:00",
+      "glucose": 116.5,
+      "heart_rate": 78,
+      "steps": 107,
+      "calories": 10.4
+    },
+    {
+      "time": "2026-11-27T23:49:00",
+      "glucose": 116.9,
+      "heart_rate": 78,
+      "steps": 107,
+      "calories": 12.3
+    },
+    {
+      "time": "2026-11-27T23:54:00",
+      "glucose": 117.3,
+      "heart_rate": 76,
+      "steps": 107,
+      "calories": 10.7
+    },
+    {
+      "time": "2026-11-27T23:59:00",
+      "glucose": 117.6,
+      "heart_rate": 72,
+      "steps": 48,
+      "calories": 9.3
+    },
+    {
+      "time": "2026-11-28T00:04:00",
+      "glucose": 117.8,
+      "heart_rate": 71,
+      "steps": 48,
+      "calories": 8.4
+    },
+    {
+      "time": "2026-11-28T00:09:00",
+      "glucose": 118.0,
+      "heart_rate": 69,
+      "steps": 48,
+      "calories": 8.1
+    },
+    {
+      "time": "2026-11-28T00:14:00",
+      "glucose": 118.0,
+      "heart_rate": 68,
+      "steps": 48,
+      "calories": 8.7
+    },
+    {
+      "time": "2026-11-28T00:19:00",
+      "glucose": 118.0,
+      "heart_rate": 69,
+      "steps": 48,
+      "calories": 7.8
+    },
+    {
+      "time": "2026-11-28T00:24:00",
+      "glucose": 117.8,
+      "heart_rate": 67,
+      "steps": 48,
+      "calories": 8.7
+    },
+    {
+      "time": "2026-11-28T00:29:00",
+      "glucose": 117.6,
+      "heart_rate": 89,
+      "steps": 249,
+      "calories": 18.4
+    },
+    {
+      "time": "2026-11-28T00:34:00",
+      "glucose": 117.3,
+      "heart_rate": 89,
+      "steps": 249,
+      "calories": 19.2
+    },
+    {
+      "time": "2026-11-28T00:39:00",
+      "glucose": 116.9,
+      "heart_rate": 92,
+      "steps": 249,
+      "calories": 17.5
+    },
+    {
+      "time": "2026-11-28T00:44:00",
+      "glucose": 116.5,
+      "heart_rate": 88,
+      "steps": 249,
+      "calories": 18.1
+    },
+    {
+      "time": "2026-11-28T00:49:00",
+      "glucose": 116.0,
+      "heart_rate": 93,
+      "steps": 249,
+      "calories": 19.0
+    },
+    {
+      "time": "2026-11-28T00:54:00",
+      "glucose": 115.5,
+      "heart_rate": 89,
+      "steps": 249,
+      "calories": 17.9
+    },
+    {
+      "time": "2026-11-28T00:59:00",
+      "glucose": 115.0,
+      "heart_rate": 67,
+      "steps": 14,
+      "calories": 7.4
+    },
+    {
+      "time": "2026-11-28T01:04:00",
+      "glucose": 114.5,
+      "heart_rate": 69,
+      "steps": 14,
+      "calories": 6.4
+    },
+    {
+      "time": "2026-11-28T01:09:00",
+      "glucose": 114.0,
+      "heart_rate": 69,
+      "steps": 14,
+      "calories": 7.1
+    },
+    {
+      "time": "2026-11-28T01:14:00",
+      "glucose": 113.5,
+      "heart_rate": 66,
+      "steps": 14,
+      "calories": 7.7
+    },
+    {
+      "time": "2026-11-28T01:19:00",
+      "glucose": 113.1,
+      "heart_rate": 65,
+      "steps": 14,
+      "calories": 7.2
+    },
+    {
+      "time": "2026-11-28T01:24:00",
+      "glucose": 112.7,
+      "heart_rate": 64,
+      "steps": 14,
+      "calories": 6.0
+    },
+    {
+      "time": "2026-11-28T01:29:00",
+      "glucose": 112.4,
+      "heart_rate": 87,
+      "steps": 199,
+      "calories": 15.4
+    },
+    {
+      "time": "2026-11-28T01:34:00",
+      "glucose": 112.2,
+      "heart_rate": 86,
+      "steps": 199,
+      "calories": 16.2
+    },
+    {
+      "time": "2026-11-28T01:39:00",
+      "glucose": 112.0,
+      "heart_rate": 87,
+      "steps": 199,
+      "calories": 15.7
+    },
+    {
+      "time": "2026-11-28T01:44:00",
+      "glucose": 112.0,
+      "heart_rate": 84,
+      "steps": 199,
+      "calories": 15.5
+    },
+    {
+      "time": "2026-11-28T01:49:00",
+      "glucose": 112.0,
+      "heart_rate": 87,
+      "steps": 199,
+      "calories": 16.2
+    },
+    {
+      "time": "2026-11-28T01:54:00",
+      "glucose": 112.2,
+      "heart_rate": 88,
+      "steps": 199,
+      "calories": 16.7
+    },
+    {
+      "time": "2026-11-28T01:59:00",
+      "glucose": 112.4,
+      "heart_rate": 85,
+      "steps": 221,
+      "calories": 17.2
+    },
+    {
+      "time": "2026-11-28T02:04:00",
+      "glucose": 112.7,
+      "heart_rate": 85,
+      "steps": 221,
+      "calories": 16.1
+    },
+    {
+      "time": "2026-11-28T02:09:00",
+      "glucose": 113.1,
+      "heart_rate": 85,
+      "steps": 221,
+      "calories": 17.8
+    },
+    {
+      "time": "2026-11-28T02:14:00",
+      "glucose": 113.5,
+      "heart_rate": 89,
+      "steps": 221,
+      "calories": 17.7
+    },
+    {
+      "time": "2026-11-28T02:19:00",
+      "glucose": 114.0,
+      "heart_rate": 86,
+      "steps": 221,
+      "calories": 17.3
+    },
+    {
+      "time": "2026-11-28T02:24:00",
+      "glucose": 114.5,
+      "heart_rate": 89,
+      "steps": 221,
+      "calories": 16.8
+    },
+    {
+      "time": "2026-11-28T02:29:00",
+      "glucose": 115.0,
+      "heart_rate": 97,
+      "steps": 311,
+      "calories": 21.0
+    },
+    {
+      "time": "2026-11-28T02:34:00",
+      "glucose": 115.5,
+      "heart_rate": 94,
+      "steps": 311,
+      "calories": 21.1
+    },
+    {
+      "time": "2026-11-28T02:39:00",
+      "glucose": 116.0,
+      "heart_rate": 98,
+      "steps": 311,
+      "calories": 21.7
+    },
+    {
+      "time": "2026-11-28T02:44:00",
+      "glucose": 116.5,
+      "heart_rate": 99,
+      "steps": 311,
+      "calories": 21.5
+    },
+    {
+      "time": "2026-11-28T02:49:00",
+      "glucose": 116.9,
+      "heart_rate": 95,
+      "steps": 311,
+      "calories": 22.1
+    },
+    {
+      "time": "2026-11-28T02:54:00",
+      "glucose": 117.3,
+      "heart_rate": 98,
+      "steps": 311,
+      "calories": 20.6
+    },
+    {
+      "time": "2026-11-28T02:59:00",
+      "glucose": 117.6,
+      "heart_rate": 105,
+      "steps": 390,
+      "calories": 24.7
+    },
+    {
+      "time": "2026-11-28T03:04:00",
+      "glucose": 117.8,
+      "heart_rate": 102,
+      "steps": 390,
+      "calories": 26.3
+    },
+    {
+      "time": "2026-11-28T03:09:00",
+      "glucose": 118.0,
+      "heart_rate": 101,
+      "steps": 390,
+      "calories": 25.0
+    },
+    {
+      "time": "2026-11-28T03:14:00",
+      "glucose": 118.0,
+      "heart_rate": 107,
+      "steps": 390,
+      "calories": 25.3
+    },
+    {
+      "time": "2026-11-28T03:19:00",
+      "glucose": 118.0,
+      "heart_rate": 102,
+      "steps": 390,
+      "calories": 24.8
+    },
+    {
+      "time": "2026-11-28T03:24:00",
+      "glucose": 117.8,
+      "heart_rate": 102,
+      "steps": 390,
+      "calories": 26.0
+    },
+    {
+      "time": "2026-11-28T03:29:00",
+      "glucose": 117.6,
+      "heart_rate": 102,
+      "steps": 392,
+      "calories": 26.4
+    },
+    {
+      "time": "2026-11-28T03:34:00",
+      "glucose": 117.3,
+      "heart_rate": 103,
+      "steps": 392,
+      "calories": 26.5
+    },
+    {
+      "time": "2026-11-28T03:39:00",
+      "glucose": 116.9,
+      "heart_rate": 107,
+      "steps": 392,
+      "calories": 25.2
+    },
+    {
+      "time": "2026-11-28T03:44:00",
+      "glucose": 116.5,
+      "heart_rate": 103,
+      "steps": 392,
+      "calories": 25.6
+    },
+    {
+      "time": "2026-11-28T03:49:00",
+      "glucose": 116.0,
+      "heart_rate": 102,
+      "steps": 392,
+      "calories": 25.9
+    },
+    {
+      "time": "2026-11-28T03:54:00",
+      "glucose": 115.5,
+      "heart_rate": 101,
+      "steps": 392,
+      "calories": 24.6
+    },
+    {
+      "time": "2026-11-28T03:59:00",
+      "glucose": 115.0,
+      "heart_rate": 68,
+      "steps": 1,
+      "calories": 5.6
+    },
+    {
+      "time": "2026-11-28T04:04:00",
+      "glucose": 114.5,
+      "heart_rate": 66,
+      "steps": 1,
+      "calories": 5.9
+    },
+    {
+      "time": "2026-11-28T04:09:00",
+      "glucose": 114.0,
+      "heart_rate": 64,
+      "steps": 1,
+      "calories": 5.2
+    },
+    {
+      "time": "2026-11-28T04:14:00",
+      "glucose": 113.5,
+      "heart_rate": 68,
+      "steps": 1,
+      "calories": 7.0
+    },
+    {
+      "time": "2026-11-28T04:19:00",
+      "glucose": 113.1,
+      "heart_rate": 68,
+      "steps": 1,
+      "calories": 5.3
+    },
+    {
+      "time": "2026-11-28T04:24:00",
+      "glucose": 112.7,
+      "heart_rate": 63,
+      "steps": 1,
+      "calories": 6.3
+    },
+    {
+      "time": "2026-11-28T04:29:00",
+      "glucose": 112.4,
+      "heart_rate": 103,
+      "steps": 356,
+      "calories": 23.9
+    },
+    {
+      "time": "2026-11-28T04:34:00",
+      "glucose": 112.2,
+      "heart_rate": 102,
+      "steps": 356,
+      "calories": 24.1
+    },
+    {
+      "time": "2026-11-28T04:39:00",
+      "glucose": 112.0,
+      "heart_rate": 99,
+      "steps": 356,
+      "calories": 23.9
+    },
+    {
+      "time": "2026-11-28T04:44:00",
+      "glucose": 112.0,
+      "heart_rate": 99,
+      "steps": 356,
+      "calories": 23.3
+    },
+    {
+      "time": "2026-11-28T04:49:00",
+      "glucose": 112.0,
+      "heart_rate": 98,
+      "steps": 356,
+      "calories": 23.4
+    },
+    {
+      "time": "2026-11-28T04:54:00",
+      "glucose": 112.2,
+      "heart_rate": 104,
+      "steps": 356,
+      "calories": 23.7
+    },
+    {
+      "time": "2026-11-28T04:59:00",
+      "glucose": 112.4,
+      "heart_rate": 89,
+      "steps": 228,
+      "calories": 17.7
+    },
+    {
+      "time": "2026-11-28T05:04:00",
+      "glucose": 112.7,
+      "heart_rate": 90,
+      "steps": 228,
+      "calories": 17.2
+    },
+    {
+      "time": "2026-11-28T05:09:00",
+      "glucose": 113.1,
+      "heart_rate": 87,
+      "steps": 228,
+      "calories": 17.1
+    },
+    {
+      "time": "2026-11-28T05:14:00",
+      "glucose": 113.5,
+      "heart_rate": 87,
+      "steps": 228,
+      "calories": 18.1
+    },
+    {
+      "time": "2026-11-28T05:19:00",
+      "glucose": 114.0,
+      "heart_rate": 90,
+      "steps": 228,
+      "calories": 17.0
+    },
+    {
+      "time": "2026-11-28T05:24:00",
+      "glucose": 114.5,
+      "heart_rate": 87,
+      "steps": 228,
+      "calories": 17.5
+    },
+    {
+      "time": "2026-11-28T05:29:00",
+      "glucose": 115.0,
+      "heart_rate": 79,
+      "steps": 136,
+      "calories": 13.0
+    },
+    {
+      "time": "2026-11-28T05:34:00",
+      "glucose": 115.5,
+      "heart_rate": 77,
+      "steps": 136,
+      "calories": 11.8
+    },
+    {
+      "time": "2026-11-28T05:39:00",
+      "glucose": 116.0,
+      "heart_rate": 77,
+      "steps": 136,
+      "calories": 11.9
+    },
+    {
+      "time": "2026-11-28T05:44:00",
+      "glucose": 116.5,
+      "heart_rate": 79,
+      "steps": 136,
+      "calories": 11.9
+    },
+    {
+      "time": "2026-11-28T05:49:00",
+      "glucose": 116.9,
+      "heart_rate": 76,
+      "steps": 136,
+      "calories": 13.1
+    },
+    {
+      "time": "2026-11-28T05:54:00",
+      "glucose": 117.3,
+      "heart_rate": 77,
+      "steps": 136,
+      "calories": 13.4
+    },
+    {
+      "time": "2026-11-28T05:59:00",
+      "glucose": 117.6,
+      "heart_rate": 102,
+      "steps": 369,
+      "calories": 25.2
+    },
+    {
+      "time": "2026-11-28T06:04:00",
+      "glucose": 117.8,
+      "heart_rate": 100,
+      "steps": 369,
+      "calories": 24.5
+    },
+    {
+      "time": "2026-11-28T06:09:00",
+      "glucose": 118.0,
+      "heart_rate": 104,
+      "steps": 369,
+      "calories": 23.6
+    },
+    {
+      "time": "2026-11-28T06:14:00",
+      "glucose": 118.0,
+      "heart_rate": 105,
+      "steps": 369,
+      "calories": 23.8
+    },
+    {
+      "time": "2026-11-28T06:19:00",
+      "glucose": 118.0,
+      "heart_rate": 104,
+      "steps": 369,
+      "calories": 25.4
+    },
+    {
+      "time": "2026-11-28T06:24:00",
+      "glucose": 117.8,
+      "heart_rate": 104,
+      "steps": 369,
+      "calories": 24.1
+    },
+    {
+      "time": "2026-11-28T06:29:00",
+      "glucose": 117.6,
+      "heart_rate": 74,
+      "steps": 117,
+      "calories": 11.9
+    },
+    {
+      "time": "2026-11-28T06:34:00",
+      "glucose": 117.3,
+      "heart_rate": 79,
+      "steps": 117,
+      "calories": 11.4
+    },
+    {
+      "time": "2026-11-28T06:39:00",
+      "glucose": 116.9,
+      "heart_rate": 79,
+      "steps": 117,
+      "calories": 11.1
+    },
+    {
+      "time": "2026-11-28T06:44:00",
+      "glucose": 116.5,
+      "heart_rate": 79,
+      "steps": 117,
+      "calories": 10.9
+    },
+    {
+      "time": "2026-11-28T06:49:00",
+      "glucose": 116.0,
+      "heart_rate": 76,
+      "steps": 117,
+      "calories": 12.7
+    },
+    {
+      "time": "2026-11-28T06:54:00",
+      "glucose": 115.5,
+      "heart_rate": 79,
+      "steps": 117,
+      "calories": 12.7
+    },
+    {
+      "time": "2026-11-28T06:59:00",
+      "glucose": 115.0,
+      "heart_rate": 97,
+      "steps": 302,
+      "calories": 21.6
+    },
+    {
+      "time": "2026-11-28T07:04:00",
+      "glucose": 114.5,
+      "heart_rate": 96,
+      "steps": 302,
+      "calories": 20.5
+    },
+    {
+      "time": "2026-11-28T07:09:00",
+      "glucose": 114.0,
+      "heart_rate": 95,
+      "steps": 302,
+      "calories": 20.4
+    },
+    {
+      "time": "2026-11-28T07:14:00",
+      "glucose": 113.5,
+      "heart_rate": 96,
+      "steps": 302,
+      "calories": 21.4
+    },
+    {
+      "time": "2026-11-28T07:19:00",
+      "glucose": 113.1,
+      "heart_rate": 94,
+      "steps": 302,
+      "calories": 20.2
+    },
+    {
+      "time": "2026-11-28T07:24:00",
+      "glucose": 112.7,
+      "heart_rate": 98,
+      "steps": 302,
+      "calories": 21.7
+    },
+    {
+      "time": "2026-11-28T07:29:00",
+      "glucose": 112.4,
+      "heart_rate": 70,
+      "steps": 52,
+      "calories": 8.7
+    },
+    {
+      "time": "2026-11-28T07:34:00",
+      "glucose": 112.2,
+      "heart_rate": 72,
+      "steps": 52,
+      "calories": 8.5
+    },
+    {
+      "time": "2026-11-28T07:39:00",
+      "glucose": 112.0,
+      "heart_rate": 70,
+      "steps": 52,
+      "calories": 8.3
+    },
+    {
+      "time": "2026-11-28T07:44:00",
+      "glucose": 112.0,
+      "heart_rate": 69,
+      "steps": 52,
+      "calories": 7.6
+    },
+    {
+      "time": "2026-11-28T07:49:00",
+      "glucose": 112.0,
+      "heart_rate": 71,
+      "steps": 52,
+      "calories": 8.4
+    },
+    {
+      "time": "2026-11-28T07:54:00",
+      "glucose": 112.2,
+      "heart_rate": 71,
+      "steps": 52,
+      "calories": 7.7
+    },
+    {
+      "time": "2026-11-28T07:59:00",
+      "glucose": 112.4,
+      "heart_rate": 80,
+      "steps": 162,
+      "calories": 13.4
+    },
+    {
+      "time": "2026-11-28T08:04:00",
+      "glucose": 112.7,
+      "heart_rate": 79,
+      "steps": 162,
+      "calories": 13.6
+    },
+    {
+      "time": "2026-11-28T08:09:00",
+      "glucose": 113.1,
+      "heart_rate": 83,
+      "steps": 162,
+      "calories": 13.9
+    },
+    {
+      "time": "2026-11-28T08:14:00",
+      "glucose": 113.5,
+      "heart_rate": 81,
+      "steps": 162,
+      "calories": 14.3
+    },
+    {
+      "time": "2026-11-28T08:19:00",
+      "glucose": 114.0,
+      "heart_rate": 80,
+      "steps": 162,
+      "calories": 13.1
+    },
+    {
+      "time": "2026-11-28T08:24:00",
+      "glucose": 114.5,
+      "heart_rate": 81,
+      "steps": 162,
+      "calories": 14.1
+    },
+    {
+      "time": "2026-11-28T08:29:00",
+      "glucose": 115.0,
+      "heart_rate": 67,
+      "steps": 15,
+      "calories": 6.6
+    },
+    {
+      "time": "2026-11-28T08:34:00",
+      "glucose": 115.5,
+      "heart_rate": 68,
+      "steps": 15,
+      "calories": 7.2
+    },
+    {
+      "time": "2026-11-28T08:39:00",
+      "glucose": 116.0,
+      "heart_rate": 65,
+      "steps": 15,
+      "calories": 6.7
+    },
+    {
+      "time": "2026-11-28T08:44:00",
+      "glucose": 116.5,
+      "heart_rate": 66,
+      "steps": 15,
+      "calories": 6.2
+    },
+    {
+      "time": "2026-11-28T08:49:00",
+      "glucose": 116.9,
+      "heart_rate": 66,
+      "steps": 15,
+      "calories": 6.9
+    },
+    {
+      "time": "2026-11-28T08:54:00",
+      "glucose": 117.3,
+      "heart_rate": 69,
+      "steps": 15,
+      "calories": 7.6
+    },
+    {
+      "time": "2026-11-28T08:59:00",
+      "glucose": 117.6,
+      "heart_rate": 65,
+      "steps": 11,
+      "calories": 6.8
+    },
+    {
+      "time": "2026-11-28T09:04:00",
+      "glucose": 117.8,
+      "heart_rate": 63,
+      "steps": 11,
+      "calories": 5.7
+    },
+    {
+      "time": "2026-11-28T09:09:00",
+      "glucose": 118.0,
+      "heart_rate": 66,
+      "steps": 11,
+      "calories": 7.3
+    },
+    {
+      "time": "2026-11-28T09:14:00",
+      "glucose": 118.0,
+      "heart_rate": 64,
+      "steps": 11,
+      "calories": 7.1
+    },
+    {
+      "time": "2026-11-28T09:19:00",
+      "glucose": 118.0,
+      "heart_rate": 68,
+      "steps": 11,
+      "calories": 6.2
+    },
+    {
+      "time": "2026-11-28T09:24:00",
+      "glucose": 117.8,
+      "heart_rate": 67,
+      "steps": 11,
+      "calories": 7.2
+    },
+    {
+      "time": "2026-11-28T09:29:00",
+      "glucose": 117.6,
+      "heart_rate": 66,
+      "steps": 13,
+      "calories": 7.1
+    },
+    {
+      "time": "2026-11-28T09:34:00",
+      "glucose": 117.3,
+      "heart_rate": 68,
+      "steps": 13,
+      "calories": 6.8
+    },
+    {
+      "time": "2026-11-28T09:39:00",
+      "glucose": 116.9,
+      "heart_rate": 68,
+      "steps": 13,
+      "calories": 7.4
+    },
+    {
+      "time": "2026-11-28T09:44:00",
+      "glucose": 116.5,
+      "heart_rate": 69,
+      "steps": 13,
+      "calories": 6.8
+    },
+    {
+      "time": "2026-11-28T09:49:00",
+      "glucose": 116.0,
+      "heart_rate": 64,
+      "steps": 13,
+      "calories": 6.2
+    },
+    {
+      "time": "2026-11-28T09:54:00",
+      "glucose": 115.5,
+      "heart_rate": 65,
+      "steps": 13,
+      "calories": 6.8
+    },
+    {
+      "time": "2026-11-28T09:59:00",
+      "glucose": 115.0,
+      "heart_rate": 100,
+      "steps": 332,
+      "calories": 21.7
+    },
+    {
+      "time": "2026-11-28T10:04:00",
+      "glucose": 114.5,
+      "heart_rate": 99,
+      "steps": 332,
+      "calories": 23.0
+    },
+    {
+      "time": "2026-11-28T10:09:00",
+      "glucose": 114.0,
+      "heart_rate": 97,
+      "steps": 332,
+      "calories": 22.6
+    },
+    {
+      "time": "2026-11-28T10:14:00",
+      "glucose": 113.5,
+      "heart_rate": 96,
+      "steps": 332,
+      "calories": 23.1
+    },
+    {
+      "time": "2026-11-28T10:19:00",
+      "glucose": 113.1,
+      "heart_rate": 95,
+      "steps": 332,
+      "calories": 23.6
+    },
+    {
+      "time": "2026-11-28T10:24:00",
+      "glucose": 112.7,
+      "heart_rate": 100,
+      "steps": 332,
+      "calories": 22.9
+    },
+    {
+      "time": "2026-11-28T10:29:00",
+      "glucose": 112.4,
+      "heart_rate": 91,
+      "steps": 277,
+      "calories": 20.7
+    },
+    {
+      "time": "2026-11-28T10:34:00",
+      "glucose": 112.2,
+      "heart_rate": 95,
+      "steps": 277,
+      "calories": 19.1
+    },
+    {
+      "time": "2026-11-28T10:39:00",
+      "glucose": 112.0,
+      "heart_rate": 94,
+      "steps": 277,
+      "calories": 20.5
+    },
+    {
+      "time": "2026-11-28T10:44:00",
+      "glucose": 112.0,
+      "heart_rate": 94,
+      "steps": 277,
+      "calories": 20.3
+    },
+    {
+      "time": "2026-11-28T10:49:00",
+      "glucose": 112.0,
+      "heart_rate": 92,
+      "steps": 277,
+      "calories": 20.7
+    },
+    {
+      "time": "2026-11-28T10:54:00",
+      "glucose": 112.2,
+      "heart_rate": 96,
+      "steps": 277,
+      "calories": 19.6
+    },
+    {
+      "time": "2026-11-28T10:59:00",
+      "glucose": 112.4,
+      "heart_rate": 67,
+      "steps": 4,
+      "calories": 6.1
+    },
+    {
+      "time": "2026-11-28T11:04:00",
+      "glucose": 112.7,
+      "heart_rate": 63,
+      "steps": 4,
+      "calories": 5.9
+    },
+    {
+      "time": "2026-11-28T11:09:00",
+      "glucose": 113.1,
+      "heart_rate": 63,
+      "steps": 4,
+      "calories": 7.0
+    },
+    {
+      "time": "2026-11-28T11:14:00",
+      "glucose": 113.5,
+      "heart_rate": 68,
+      "steps": 4,
+      "calories": 5.4
+    },
+    {
+      "time": "2026-11-28T11:19:00",
+      "glucose": 114.0,
+      "heart_rate": 66,
+      "steps": 4,
+      "calories": 6.0
+    },
+    {
+      "time": "2026-11-28T11:24:00",
+      "glucose": 114.5,
+      "heart_rate": 63,
+      "steps": 4,
+      "calories": 5.8
+    },
+    {
+      "time": "2026-11-28T11:29:00",
+      "glucose": 115.0,
+      "heart_rate": 83,
+      "steps": 195,
+      "calories": 16.2
+    },
+    {
+      "time": "2026-11-28T11:34:00",
+      "glucose": 115.5,
+      "heart_rate": 82,
+      "steps": 195,
+      "calories": 15.1
+    },
+    {
+      "time": "2026-11-28T11:39:00",
+      "glucose": 116.0,
+      "heart_rate": 84,
+      "steps": 195,
+      "calories": 14.8
+    },
+    {
+      "time": "2026-11-28T11:44:00",
+      "glucose": 116.5,
+      "heart_rate": 85,
+      "steps": 195,
+      "calories": 16.0
+    },
+    {
+      "time": "2026-11-28T11:49:00",
+      "glucose": 116.9,
+      "heart_rate": 87,
+      "steps": 195,
+      "calories": 15.2
+    },
+    {
+      "time": "2026-11-28T11:54:00",
+      "glucose": 117.3,
+      "heart_rate": 83,
+      "steps": 195,
+      "calories": 15.8
+    },
+    {
+      "time": "2026-11-28T11:59:00",
+      "glucose": 117.6,
+      "heart_rate": 99,
+      "steps": 351,
+      "calories": 23.7
+    },
+    {
+      "time": "2026-11-28T12:04:00",
+      "glucose": 117.8,
+      "heart_rate": 99,
+      "steps": 351,
+      "calories": 23.9
+    },
+    {
+      "time": "2026-11-28T12:09:00",
+      "glucose": 118.0,
+      "heart_rate": 102,
+      "steps": 351,
+      "calories": 24.2
+    },
+    {
+      "time": "2026-11-28T12:14:00",
+      "glucose": 118.0,
+      "heart_rate": 103,
+      "steps": 351,
+      "calories": 23.6
+    },
+    {
+      "time": "2026-11-28T12:19:00",
+      "glucose": 118.0,
+      "heart_rate": 100,
+      "steps": 351,
+      "calories": 24.3
+    },
+    {
+      "time": "2026-11-28T12:24:00",
+      "glucose": 117.8,
+      "heart_rate": 102,
+      "steps": 351,
+      "calories": 23.7
+    },
+    {
+      "time": "2026-11-28T12:29:00",
+      "glucose": 117.6,
+      "heart_rate": 75,
+      "steps": 110,
+      "calories": 11.1
+    },
+    {
+      "time": "2026-11-28T12:34:00",
+      "glucose": 117.3,
+      "heart_rate": 74,
+      "steps": 110,
+      "calories": 12.1
+    },
+    {
+      "time": "2026-11-28T12:39:00",
+      "glucose": 116.9,
+      "heart_rate": 74,
+      "steps": 110,
+      "calories": 12.0
+    },
+    {
+      "time": "2026-11-28T12:44:00",
+      "glucose": 116.5,
+      "heart_rate": 76,
+      "steps": 110,
+      "calories": 12.4
+    },
+    {
+      "time": "2026-11-28T12:49:00",
+      "glucose": 116.0,
+      "heart_rate": 78,
+      "steps": 110,
+      "calories": 12.4
+    },
+    {
+      "time": "2026-11-28T12:54:00",
+      "glucose": 115.5,
+      "heart_rate": 74,
+      "steps": 110,
+      "calories": 11.5
+    },
+    {
+      "time": "2026-11-28T12:59:00",
+      "glucose": 115.0,
+      "heart_rate": 87,
+      "steps": 216,
+      "calories": 16.4
+    },
+    {
+      "time": "2026-11-28T13:04:00",
+      "glucose": 114.5,
+      "heart_rate": 87,
+      "steps": 216,
+      "calories": 16.5
+    },
+    {
+      "time": "2026-11-28T13:09:00",
+      "glucose": 114.0,
+      "heart_rate": 87,
+      "steps": 216,
+      "calories": 15.8
+    },
+    {
+      "time": "2026-11-28T13:14:00",
+      "glucose": 113.5,
+      "heart_rate": 86,
+      "steps": 216,
+      "calories": 16.7
+    },
+    {
+      "time": "2026-11-28T13:19:00",
+      "glucose": 113.1,
+      "heart_rate": 85,
+      "steps": 216,
+      "calories": 16.6
+    },
+    {
+      "time": "2026-11-28T13:24:00",
+      "glucose": 112.7,
+      "heart_rate": 88,
+      "steps": 216,
+      "calories": 17.2
+    },
+    {
+      "time": "2026-11-28T13:29:00",
+      "glucose": 112.4,
+      "heart_rate": 102,
+      "steps": 371,
+      "calories": 24.8
+    },
+    {
+      "time": "2026-11-28T13:34:00",
+      "glucose": 112.2,
+      "heart_rate": 101,
+      "steps": 371,
+      "calories": 24.0
+    },
+    {
+      "time": "2026-11-28T13:39:00",
+      "glucose": 112.0,
+      "heart_rate": 99,
+      "steps": 371,
+      "calories": 24.1
+    },
+    {
+      "time": "2026-11-28T13:44:00",
+      "glucose": 112.0,
+      "heart_rate": 103,
+      "steps": 371,
+      "calories": 25.3
+    },
+    {
+      "time": "2026-11-28T13:49:00",
+      "glucose": 112.0,
+      "heart_rate": 104,
+      "steps": 371,
+      "calories": 24.6
+    },
+    {
+      "time": "2026-11-28T13:54:00",
+      "glucose": 112.2,
+      "heart_rate": 105,
+      "steps": 371,
+      "calories": 24.5
+    },
+    {
+      "time": "2026-11-28T13:59:00",
+      "glucose": 112.4,
+      "heart_rate": 68,
+      "steps": 14,
+      "calories": 6.5
+    },
+    {
+      "time": "2026-11-28T14:04:00",
+      "glucose": 112.7,
+      "heart_rate": 68,
+      "steps": 14,
+      "calories": 7.7
+    },
+    {
+      "time": "2026-11-28T14:09:00",
+      "glucose": 113.1,
+      "heart_rate": 65,
+      "steps": 14,
+      "calories": 6.0
+    },
+    {
+      "time": "2026-11-28T14:14:00",
+      "glucose": 113.5,
+      "heart_rate": 67,
+      "steps": 14,
+      "calories": 6.8
+    },
+    {
+      "time": "2026-11-28T14:19:00",
+      "glucose": 114.0,
+      "heart_rate": 66,
+      "steps": 14,
+      "calories": 5.7
+    },
+    {
+      "time": "2026-11-28T14:24:00",
+      "glucose": 114.5,
+      "heart_rate": 66,
+      "steps": 14,
+      "calories": 6.6
+    },
+    {
+      "time": "2026-11-28T14:29:00",
+      "glucose": 115.0,
+      "heart_rate": 91,
+      "steps": 270,
+      "calories": 20.2
+    },
+    {
+      "time": "2026-11-28T14:34:00",
+      "glucose": 115.5,
+      "heart_rate": 93,
+      "steps": 270,
+      "calories": 20.0
+    },
+    {
+      "time": "2026-11-28T14:39:00",
+      "glucose": 116.0,
+      "heart_rate": 94,
+      "steps": 270,
+      "calories": 20.0
+    },
+    {
+      "time": "2026-11-28T14:44:00",
+      "glucose": 116.5,
+      "heart_rate": 92,
+      "steps": 270,
+      "calories": 20.0
+    },
+    {
+      "time": "2026-11-28T14:49:00",
+      "glucose": 116.9,
+      "heart_rate": 93,
+      "steps": 270,
+      "calories": 19.8
+    },
+    {
+      "time": "2026-11-28T14:54:00",
+      "glucose": 117.3,
+      "heart_rate": 93,
+      "steps": 270,
+      "calories": 19.3
+    },
+    {
+      "time": "2026-11-28T14:59:00",
+      "glucose": 117.6,
+      "heart_rate": 77,
+      "steps": 113,
+      "calories": 11.9
+    },
+    {
+      "time": "2026-11-28T15:04:00",
+      "glucose": 117.8,
+      "heart_rate": 79,
+      "steps": 113,
+      "calories": 12.2
+    },
+    {
+      "time": "2026-11-28T15:09:00",
+      "glucose": 118.0,
+      "heart_rate": 78,
+      "steps": 113,
+      "calories": 12.2
+    },
+    {
+      "time": "2026-11-28T15:14:00",
+      "glucose": 118.0,
+      "heart_rate": 78,
+      "steps": 113,
+      "calories": 11.9
+    },
+    {
+      "time": "2026-11-28T15:19:00",
+      "glucose": 118.0,
+      "heart_rate": 75,
+      "steps": 113,
+      "calories": 11.2
+    },
+    {
+      "time": "2026-11-28T15:24:00",
+      "glucose": 117.8,
+      "heart_rate": 78,
+      "steps": 113,
+      "calories": 12.4
+    },
+    {
+      "time": "2026-11-28T15:29:00",
+      "glucose": 117.6,
+      "heart_rate": 104,
+      "steps": 391,
+      "calories": 24.9
+    },
+    {
+      "time": "2026-11-28T15:34:00",
+      "glucose": 117.3,
+      "heart_rate": 106,
+      "steps": 391,
+      "calories": 25.5
+    },
+    {
+      "time": "2026-11-28T15:39:00",
+      "glucose": 116.9,
+      "heart_rate": 104,
+      "steps": 391,
+      "calories": 24.6
+    },
+    {
+      "time": "2026-11-28T15:44:00",
+      "glucose": 116.5,
+      "heart_rate": 104,
+      "steps": 391,
+      "calories": 26.0
+    },
+    {
+      "time": "2026-11-28T15:49:00",
+      "glucose": 116.0,
+      "heart_rate": 104,
+      "steps": 391,
+      "calories": 25.3
+    },
+    {
+      "time": "2026-11-28T15:54:00",
+      "glucose": 115.5,
+      "heart_rate": 105,
+      "steps": 391,
+      "calories": 24.6
+    },
+    {
+      "time": "2026-11-28T15:59:00",
+      "glucose": 115.0,
+      "heart_rate": 87,
+      "steps": 224,
+      "calories": 18.1
+    },
+    {
+      "time": "2026-11-28T16:04:00",
+      "glucose": 114.5,
+      "heart_rate": 89,
+      "steps": 224,
+      "calories": 17.0
+    },
+    {
+      "time": "2026-11-28T16:09:00",
+      "glucose": 114.0,
+      "heart_rate": 89,
+      "steps": 224,
+      "calories": 17.4
+    },
+    {
+      "time": "2026-11-28T16:14:00",
+      "glucose": 113.5,
+      "heart_rate": 86,
+      "steps": 224,
+      "calories": 16.6
+    },
+    {
+      "time": "2026-11-28T16:19:00",
+      "glucose": 113.1,
+      "heart_rate": 90,
+      "steps": 224,
+      "calories": 16.7
+    },
+    {
+      "time": "2026-11-28T16:24:00",
+      "glucose": 112.7,
+      "heart_rate": 85,
+      "steps": 224,
+      "calories": 17.9
+    },
+    {
+      "time": "2026-11-28T16:29:00",
+      "glucose": 112.4,
+      "heart_rate": 90,
+      "steps": 253,
+      "calories": 18.4
+    },
+    {
+      "time": "2026-11-28T16:34:00",
+      "glucose": 112,
+      "heart_rate": 90,
+      "steps": 253,
+      "calories": 19.1
+    },
+    {
+      "time": "2026-11-28T16:39:00",
+      "glucose": 107,
+      "heart_rate": 88,
+      "steps": 253,
+      "calories": 19.0
+    },
+    {
+      "time": "2026-11-28T16:44:00",
+      "glucose": 102,
+      "heart_rate": 92,
+      "steps": 253,
+      "calories": 19.3
+    },
+    {
+      "time": "2026-11-28T16:49:00",
+      "glucose": 97,
+      "heart_rate": 89,
+      "steps": 253,
+      "calories": 18.9
+    },
+    {
+      "time": "2026-11-28T16:54:00",
+      "glucose": 92,
+      "heart_rate": 89,
+      "steps": 253,
+      "calories": 18.8
+    },
+    {
+      "time": "2026-11-28T16:59:00",
+      "glucose": 87,
+      "heart_rate": 91,
+      "steps": 283,
+      "calories": 20.7
+    },
+    {
+      "time": "2026-11-28T17:04:00",
+      "glucose": 82,
+      "heart_rate": 96,
+      "steps": 283,
+      "calories": 19.8
+    },
+    {
+      "time": "2026-11-28T17:09:00",
+      "glucose": 77,
+      "heart_rate": 92,
+      "steps": 283,
+      "calories": 21.1
+    },
+    {
+      "time": "2026-11-28T17:14:00",
+      "glucose": 72,
+      "heart_rate": 95,
+      "steps": 283,
+      "calories": 20.8
+    },
+    {
+      "time": "2026-11-28T17:19:00",
+      "glucose": 67,
+      "heart_rate": 90,
+      "steps": 283,
+      "calories": 20.9
+    },
+    {
+      "time": "2026-11-28T17:24:00",
+      "glucose": 62,
+      "heart_rate": 94,
+      "steps": 283,
+      "calories": 19.8
+    }
+  ],
+  "flags": [],
+  "ongoing": []
+}
