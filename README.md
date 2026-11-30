@@ -1,7 +1,6 @@
 # Wearable_Health_Project
 Senior Computer Science Project
 
-
 Data scripts can be run from the repo root using the scripts below. Running the scripts without arguments will use default routes (this is preferred for most use cases) Use `--help` on any
 of these scripts to see its arguments.
 
