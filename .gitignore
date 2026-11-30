@@ -9,5 +9,6 @@ __pycache__/
 # npm debug logs
 npm-debug.log*
 
-# Unfinished work
+# other
+images/
 unfinished/
