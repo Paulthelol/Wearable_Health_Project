@@ -59,6 +59,26 @@ class MultimodalTrainingTests(unittest.TestCase):
         self.assertTrue(observed[dataset["masks"]["validation"]].all())
         self.assertTrue(observed[dataset["masks"]["test"]].all())
 
+    def test_explicit_patient_holdouts_keep_fallback_labels_in_training_only(self):
+        frames = {f"{number}P": sample_frame() for number in range(1, 4)}
+        dataset = build_windows(
+            frames,
+            history_length=3,
+            missing_target="persistence",
+            validation_patient="2P",
+            test_patient="3P",
+        )
+
+        self.assertEqual(dataset["patients"]["train"], ["1P"])
+        self.assertEqual(dataset["patients"]["validation"], ["2P"])
+        self.assertEqual(dataset["patients"]["test"], ["3P"])
+        fallback_train = dataset["masks"]["train"] & ~dataset["observed_target"]
+        self.assertGreater(int(fallback_train.sum()), 0)
+        for split in ("validation", "test"):
+            mask = dataset["masks"][split]
+            self.assertGreater(int(mask.sum()), 0)
+            self.assertTrue(dataset["observed_target"][mask].all())
+
     def test_gap_does_not_carry_events_into_next_segment(self):
         frame = sample_frame()
         frame.loc[len(frame)] = [pd.Timestamp("2020-01-01 01:15"), np.nan, np.nan, np.nan, np.nan, 7, np.nan, np.nan, np.nan]

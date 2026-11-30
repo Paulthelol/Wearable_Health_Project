@@ -106,12 +106,18 @@ def build_windows(
     horizon_minutes: int = 30,
     tolerance_minutes: int = 2,
     missing_target: Literal["skip", "persistence"] = "skip",
+    validation_patient: str | None = None,
+    test_patient: str | None = None,
 ) -> dict:
     if history_length <= 0 or horizon_minutes <= 0 or tolerance_minutes < 0:
         raise ValueError("History and horizon must be positive; tolerance cannot be negative.")
     if missing_target not in ("skip", "persistence"):
         raise ValueError("Missing target policy must be 'skip' or 'persistence'.")
-    train_ids, validation_ids, test_ids = patient_split_for_tcn(list(frames))
+    train_ids, validation_ids, test_ids = patient_split_for_tcn(
+        list(frames),
+        validation_patient=validation_patient,
+        test_patient=test_patient,
+    )
     X, y, patients, observed_target = [], [], [], []
     skipped = {patient: 0 for patient in frames}
     horizon = pd.Timedelta(minutes=horizon_minutes).value
@@ -243,6 +249,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Train multimodal and glucose-only TCNs.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--patients", default=",".join(str(patient) for patient in sorted(DEFAULT_PATIENTS)))
+    parser.add_argument("--validation-patient", default=None, help="Patient ID to reserve for validation.")
+    parser.add_argument("--test-patient", default=None, help="Patient ID to reserve for testing.")
     parser.add_argument("--history-length", type=int, default=12)
     parser.add_argument("--horizon-minutes", type=int, default=30)
     parser.add_argument("--tolerance-minutes", type=int, default=2)
@@ -280,7 +288,13 @@ def main() -> None:
     torch.set_num_threads(1)
     frames = load_snapshots(repo_root, patient_numbers)
     dataset = build_windows(
-        frames, args.history_length, args.horizon_minutes, args.tolerance_minutes, args.missing_target
+        frames,
+        args.history_length,
+        args.horizon_minutes,
+        args.tolerance_minutes,
+        args.missing_target,
+        validation_patient=args.validation_patient,
+        test_patient=args.test_patient,
     )
     X, preprocessing = scale_windows(dataset["X"], dataset["masks"]["train"])
     glucose_X = X[:, :, :1].copy()
