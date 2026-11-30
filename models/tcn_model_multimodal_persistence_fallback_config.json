@@ -1,0 +1,99 @@
+{
+  "snapshot_commit": "300b9da3d27da7f7fe33878cdc3bdaa1ca8ee649",
+  "target_definition": "Nearest observed same-segment glucose at 30 minutes, within +/-2 minutes; otherwise use the last input glucose for training, and skip validation/test windows.",
+  "missing_target": "persistence",
+  "history_length": 12,
+  "channels": [
+    "glucose",
+    "heart_rate",
+    "steps",
+    "calories",
+    "rapid_insulin",
+    "long_insulin",
+    "carbs_grams",
+    "carbs_portions",
+    "heart_rate_recorded",
+    "steps_recorded",
+    "calories_recorded",
+    "rapid_insulin_recorded",
+    "long_insulin_recorded",
+    "carbs_grams_recorded",
+    "carbs_portions_recorded"
+  ],
+  "n_features": 15,
+  "event_handling": "Sum recorded events since previous glucose reading within the segment; use zero plus a recorded mask when absent.",
+  "sensor_handling": "Training-set median plus recorded mask; scaler fitted on training windows only.",
+  "patients": {
+    "train": [
+      "21P",
+      "22P",
+      "24P",
+      "2P",
+      "18P",
+      "23P"
+    ],
+    "validation": [
+      "11P"
+    ],
+    "test": [
+      "15P"
+    ]
+  },
+  "observed_windows": {
+    "train": 7979,
+    "validation": 4364,
+    "test": 1138
+  },
+  "fallback_windows": {
+    "train": 739,
+    "validation": 0,
+    "test": 0
+  },
+  "skipped_windows": {
+    "train": 0,
+    "validation": 446,
+    "test": 37
+  },
+  "epochs_limit": 50,
+  "batch_size": 32,
+  "patience": 10,
+  "seed": 42,
+  "framework": "torch 2.15.0+cpu",
+  "trained_at": "2026-11-23T00:48:03.707491+00:00",
+  "metrics": {
+    "validation": {
+      "multimodal": {
+        "MAE": 18.687366485595703,
+        "RMSE": 25.686025619506836,
+        "observed_samples": 4364
+      },
+      "glucose_only": {
+        "MAE": 18.42325782775879,
+        "RMSE": 25.067474365234375,
+        "observed_samples": 4364
+      },
+      "persistence": {
+        "MAE": 22.03139305114746,
+        "RMSE": 29.985578536987305,
+        "observed_samples": 4364
+      }
+    },
+    "test": {
+      "multimodal": {
+        "MAE": 17.158811569213867,
+        "RMSE": 23.63010597229004,
+        "observed_samples": 1138
+      },
+      "glucose_only": {
+        "MAE": 16.161041259765625,
+        "RMSE": 22.30854606628418,
+        "observed_samples": 1138
+      },
+      "persistence": {
+        "MAE": 20.992969512939453,
+        "RMSE": 29.805078506469727,
+        "observed_samples": 1138
+      }
+    }
+  }
+}
