@@ -1,241 +1,171 @@
-
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import PatientSelector from './components/PatientSelector.jsx';
-import TimeWindowSelector from './components/TimeWindowSelector.jsx';
 import StatCards from './components/StatCards.jsx';
 import GlucoseChart from './components/GlucoseChart.jsx';
-import MetricSelector from './components/MetricSelector.jsx';
 import FlagList from './components/FlagList.jsx';
-import LiveControls from './components/LiveControls.jsx';
 import AnalysisCard from './components/AnalysisCard.jsx';
 import { usePatients, useGlucose } from './hooks/useGlucose.js';
 import { useAnalysis, useLiveFeed } from './hooks/useLive.js';
-import { isDemo } from './services/api.js';
-import { fmtDate, summarize } from './utils/glucose.js';
-import { METRICS, summarizeMetric } from './utils/metrics.js';
+import usePrediction from './hooks/usePrediction.js';
+import { dataSources, defaultSource } from './services/api.js';
+import { fmtDay, normalizeReadings, summarize } from './utils/glucose.js';
+import { METRICS } from './utils/metrics.js';
 import { flagsInWindow } from './utils/flags.js';
 import { fromApiFlags } from './utils/apiFlags.js';
 
-const overlaps = (flag, start, end) =>
-  Date.parse(flag.end ?? flag.start) >= start &&
-  Date.parse(flag.start) <= end;
+const HOUR = 60 * 60 * 1000;
+const EMPTY_READINGS = [];
+const overlaps = (flag, start, end) => Date.parse(flag.end ?? flag.start) >= start && Date.parse(flag.start) <= end;
 
-export default function App() {
-  const patients = usePatients();
-  const [patientId, setPatientId] = useState('');
-  const [hours, setHours] = useState(24);
-  const [overlay, setOverlay] = useState('');
-  const metric = METRICS[overlay] || null;
-  const [activeFlag, setActiveFlag] = useState(null);
-
-  useEffect(() => {
-    if (!patientId && patients.data.length) {
-      setPatientId(patients.data[0].id);
-    }
-  }, [patients.data, patientId]);
-
-  // Always retrieve the complete 24-hour window.
-  // Changing hours only filters readings already in memory.
-  const glucose = useGlucose(patientId);
-
-  // Newer readings replayed through the API add to history.
-  const historyEnd = glucose.data ? Date.parse(glucose.data.end) : NaN;
-  const live = useLiveFeed(patientId, historyEnd);
-  const analysis = useAnalysis(patientId);
-
-  const readings = useMemo(
-    () => [...(glucose.data?.readings || []), ...live.readings],
-    [glucose.data, live.readings]
+function DashboardFooter() {
+  return (
+    <footer className="source-note">
+      <p>Forecasts are model estimates. Use measured readings for care decisions.</p>
+      <details>
+        <summary>About this dashboard</summary>
+        <p>Sample readings and forecasts use synthetic data. Recorded data comes from the connected backend.</p>
+        <ul>
+          <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6973648/" target="_blank" rel="noreferrer">International consensus on CGM reporting</a></li>
+          <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12690178/" target="_blank" rel="noreferrer">ADA Standards of Care, 2026</a></li>
+          <li><a href="https://productstore.clarity.dexcom.com/Documentation/en/Dexcom_Clarity_User_Guide_Home_User.pdf" target="_blank" rel="noreferrer">Dexcom Clarity user guide</a></li>
+        </ul>
+        <p>Range summaries count valid readings in the selected window.</p>
+      </details>
+    </footer>
   );
+}
 
-  const view = useMemo(() => {
-    if (!glucose.data) return null;
+function DashboardSession({ source, dataService, patients, patientId, onRecordingDate, settings, onSettings }) {
+  const { hours, overlay, severity } = settings;
+  const [selectedFlag, setSelectedFlag] = useState(null);
+  const [hoveredFlag, setHoveredFlag] = useState(null);
+  const [focusedFlag, setFocusedFlag] = useState(null);
+  const glucose = useGlucose(dataService, patientId);
+  const historyEnd = Date.parse(glucose.data?.end);
+  const live = useLiveFeed(dataService, patientId, historyEnd);
+  const analysis = useAnalysis(dataService, patientId, hours);
 
-    const latestLive = live.readings.length
-      ? Date.parse(live.readings.at(-1).timestamp)
-      : NaN;
+  const readings = useMemo(() =>
+    [...(glucose.data?.readings ?? EMPTY_READINGS), ...live.readings],
+  [glucose.data, live.readings]);
+  const normalized = useMemo(() => normalizeReadings(readings), [readings]);
+  const latest = normalized.findLast(reading => reading.glucose !== null);
+  const liveEnd = Date.parse(live.readings.at(-1)?.timestamp);
+  const end = Number.isFinite(liveEnd) ? Math.max(liveEnd, historyEnd) : historyEnd;
+  const start = end - hours * HOUR;
+  const recordingDate = Number.isFinite(end) ? fmtDay(end) : '';
+  useLayoutEffect(() => onRecordingDate(recordingDate), [recordingDate, onRecordingDate]);
+  const view = useMemo(() => ({ start, end, ...summarize(normalized, start, end) }), [normalized, start, end]);
+  const prediction = usePrediction(dataService, patientId, latest, {
+    afterReading: live.phase === 'forecast',
+    onSettled: live.forecastSettled,
+    whenPaused: live.status === 'paused' && live.phase === 'idle',
+  });
+  const flags = useMemo(() => flagsInWindow(
+    [...(glucose.data?.flags ?? []), ...fromApiFlags(live.flags, live.ongoing)], start, end
+  ), [glucose.data, live.flags, live.ongoing, start, end]);
+  const visibleFlags = useMemo(() => severity === 'all' ? flags : flags.filter(flag => flag.severity === severity),
+    [flags, severity]);
+  const activeFlag = visibleFlags.find(flag => flag.id === (hoveredFlag ?? focusedFlag ?? selectedFlag))?.number;
 
-    const end = Number.isFinite(latestLive)
-      ? Math.max(latestLive, historyEnd)
-      : historyEnd;
+  function changeHours(nextHours) {
+    setHoveredFlag(null);
+    setFocusedFlag(null);
+    onSettings(previous => ({ ...previous, hours: nextHours }));
+  }
 
-    const start = end - hours * 60 * 60 * 1000;
+  function changeSeverity(nextSeverity) {
+    setSelectedFlag(null);
+    setHoveredFlag(null);
+    setFocusedFlag(null);
+    onSettings(previous => ({ ...previous, severity: nextSeverity }));
+  }
 
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-
-    return {
-      start,
-      end,
-      ...summarize(readings, start, end),
-    };
-  }, [glucose.data, live.readings, readings, historyEnd, hours]);
-
-  const metricSummary = useMemo(
-    () => (view && metric ? summarizeMetric(view.points, metric) : null),
-    [view, metric]
-  );
-
-  const flags = useMemo(
-    () =>
-      view
-        ? flagsInWindow(
-            [
-              ...(glucose.data.flags || []),
-              ...fromApiFlags(live.flags, live.ongoing),
-            ],
-            view.start,
-            view.end
-          )
-        : [],
-    [glucose.data, live.flags, live.ongoing, view]
-  );
-
-  // Sends readings and API flags in view to POST /analysis.
-  const readingsInView = view
-    ? readings.filter(
-        r =>
-          r.glucose != null &&
-          Date.parse(r.timestamp) >= view.start &&
-          Date.parse(r.timestamp) <= view.end
-      )
-    : [];
-
-  const runAnalysis = () => {
+  function runAnalysis() {
+    const points = readings.filter(point => {
+      const time = Date.parse(point.timestamp);
+      return Number.isFinite(point.glucose) && time >= start && time <= end;
+    });
     analysis.run(
       {
-        readings: readingsInView.map(r => ({
-          time: r.timestamp,
-          glucose: r.glucose,
-          heart_rate: r.heartRate,
-          steps: r.steps,
-          calories: r.calories,
+        readings: points.map(point => ({
+          time: point.timestamp,
+          glucose: point.glucose,
+          heart_rate: point.heartRate,
+          steps: point.steps,
+          calories: point.calories,
         })),
-        flags: live.flags.filter(f =>
-          overlaps(f, view.start, view.end)
-        ),
-        ongoing: live.ongoing.filter(f =>
-          overlaps(f, view.start, view.end)
-        ),
+        flags: live.flags.filter(flag => overlaps(flag, start, end)),
+        ongoing: live.ongoing.filter(flag => overlaps(flag, start, end)),
       },
-      {
-        readings: readingsInView.length,
-        flags: flags.length,
-        end: view.end,
-      }
+      { readings: points.length, flags: flags.length, end }
     );
-  };
+  }
 
-  const loading = patients.loading || glucose.loading;
+  const loading = patients.loading || glucose.loading || Boolean(patientId && !glucose.data && !glucose.error);
   const error = patients.error || glucose.error;
 
   return (
-    <main className="shell">
-      <header className="page-header">
+    <>
+      <p className="status-text" role="status">{loading ? 'Loading patient history…' : error}</p>
+      <StatCards view={view} latest={latest} hours={hours} prediction={prediction} loading={loading} />
+      <div className="workspace">
+        <GlucoseChart
+          view={view} prediction={prediction} flags={visibleFlags} activeFlag={activeFlag}
+          loading={loading} hours={hours} onHours={changeHours} metric={METRICS[overlay] ?? null}
+          onOverlay={nextOverlay => onSettings(previous => ({ ...previous, overlay: nextOverlay }))} live={live}
+        />
+        <FlagList
+          flags={visibleFlags} view={view} severity={severity} onSeverityChange={changeSeverity}
+          selected={selectedFlag} onSelect={setSelectedFlag} onHover={setHoveredFlag} onFocus={setFocusedFlag}
+        />
+        <AnalysisCard analysis={analysis} onRun={runAnalysis} canRun={view.count > 0}
+          hours={hours} isDemo={source === 'mock'} />
+      </div>
+    </>
+  );
+}
+
+export default function App() {
+  const [source, setSource] = useState(defaultSource);
+  const [settings, setSettings] = useState({ hours: 6, overlay: '', severity: 'all' });
+  const [selectedPatient, setSelectedPatient] = useState('');
+  const [recordingDate, setRecordingDate] = useState('');
+  const dataService = dataSources[source];
+  const patients = usePatients(dataService);
+  const patientId = selectedPatient || patients.data[0]?.id || '';
+
+  function changeSource(event) {
+    setSelectedPatient('');
+    setSource(event.target.value);
+  }
+
+  return (
+    <main className="wrap">
+      <header className="page-heading">
         <div>
-          <div className="eyebrow">WEARABLE HEALTH DETECTIVE</div>
           <h1>Glucose overview</h1>
-          <p>
-            Explore a patient's most recent recorded CGM data, then play
-            newer readings in live.
-          </p>
+          {recordingDate && <p className="muted">{recordingDate}</p>}
         </div>
-
-        <span className="tag">
-          {isDemo
-            ? 'Demo data'
-            : live.status === 'playing'
-              ? 'Live replay'
-              : 'Recorded data'}
-        </span>
-      </header>
-
-      {/* Unified dashboard controls */}
-      <section className="control-toolbar" aria-label="Dashboard controls">
-        <div className="control-group patient-control">
-          <label className="control-label" htmlFor="patient-selector">
+        <div className="page-controls">
+          <label>
             Patient
+            <PatientSelector patients={patients.data} value={patientId}
+              onChange={setSelectedPatient} disabled={patients.loading || !patients.data.length} />
           </label>
-          <PatientSelector
-            patients={patients.data}
-            value={patientId}
-            onChange={setPatientId}
-            disabled={patients.loading || !patients.data.length}
-          />
-        </div>
-
-        <div className="control-group">
-          <label className="control-label" htmlFor="time-window-selector">
-            Time window
+          <label>
+            Data source
+            <select value={source} onChange={changeSource}>
+              <option value="mock">Sample data</option>
+              <option value="api">Recorded data</option>
+            </select>
           </label>
-          <TimeWindowSelector
-            hours={hours}
-            onChange={setHours}
-          />
         </div>
-
-        <div className="control-group">
-          <label className="control-label" htmlFor="metric-selector">
-            Compare with
-          </label>
-          <MetricSelector
-            value={overlay}
-            onChange={setOverlay}
-          />
-        </div>
-      </section>
-
-      {loading && <p role="status">Loading readings…</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-
-      {view && !loading && !error && (
-        <>
-          <div className="meta">
-            Patient <strong>{patientId}</strong> · Window ending{' '}
-            {fmtDate(view.end)}
-            {isDemo && ' · Synthetic sample readings'}
-          </div>
-
-          <LiveControls live={live} />
-
-          <StatCards
-            summary={view}
-            hours={hours}
-            metric={metric}
-            metricSummary={metricSummary}
-          />
-
-          <GlucoseChart
-            points={view.points}
-            start={view.start}
-            end={view.end}
-            hours={hours}
-            overlay={overlay}
-            flags={flags}
-            activeFlag={activeFlag}
-          />
-
-          <FlagList
-            flags={flags}
-            hours={hours}
-            activeFlag={activeFlag}
-            onActivate={setActiveFlag}
-          />
-
-          <AnalysisCard
-            analysis={analysis}
-            onRun={runAnalysis}
-            canRun={readingsInView.length > 0}
-            hours={hours}
-            isDemo={isDemo}
-          />
-        </>
-      )}
-
-      {!view && !loading && !error && (
-        <section className="empty">
-          No glucose readings available for this patient.
-        </section>
-      )}
+      </header>
+      <DashboardSession key={source + ':' + patientId} source={source} dataService={dataService}
+        patients={patients} patientId={patientId} onRecordingDate={setRecordingDate}
+        settings={settings} onSettings={setSettings} />
+      <DashboardFooter />
     </main>
   );
 }

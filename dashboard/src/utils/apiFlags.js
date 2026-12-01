@@ -105,9 +105,11 @@ export function fromApiFlags(finalized = [], ongoing = []) {
 
   return merged.map(event => ({
     check: event.check,
+    kind: event.kind,
     start: event.start,
     end: event.end,
     severity: event.severity,
+    title: event.check === 'glucose_range' ? (event.details.low ? 'Low glucose' : 'High glucose') : undefined,
     message: describe(event) + (event.ongoing ? ' (still in progress)' : ''),
   }));
 }
