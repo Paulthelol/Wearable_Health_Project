@@ -1,6 +1,51 @@
 # Wearable_Health_Project
 Senior Computer Science Project
 
+## Run the dashboard locally
+
+### Demo mode
+
+Install Node.js and npm, then run the following from the repository root.
+
+```sh
+cd dashboard
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). The dashboard uses synthetic
+data by default. To return to demo mode after using the API, set
+`VITE_DATA_SOURCE=mock` in `dashboard/.env.local` and restart the server. Press
+`Ctrl+C` in the terminal to stop it.
+
+### Connect the backend
+
+1. From the repository root, activate a Python virtual environment, install the
+   dependencies, and start the API. The split script uses the aligned CSVs in
+   the repository to create `datasets/processedData/pastData` for history and
+   `datasets/processedData/newData` for live replay. See the
+   [backend setup guide](api/README.md#getting-started) for virtual environment steps.
+
+   ```sh
+   python -m pip install -r requirements.txt
+   python utils/split_datasets_last_2_days.py
+   python -m uvicorn api.main:app --reload
+   ```
+
+2. Copy `dashboard/.env.example` to `dashboard/.env.local` and set
+   `VITE_DATA_SOURCE=api`. The default configuration proxies dashboard requests
+   to the API on port `8000`.
+3. Leave the API running and start the dashboard from `dashboard/` in a second
+   terminal with `npm run dev`. Run `npm ci` there first if you skipped the demo
+   setup. Restart the dashboard if it was already running, then open
+   [http://localhost:5173](http://localhost:5173).
+
+For Gemini-generated summaries, set `GEMINI_API_KEY` in `api/.env.local` before
+starting the API. See the [dashboard README](dashboard/README.md) for more
+configuration options.
+
+## Data scripts
+
 Data scripts can be run from the repo root using the scripts below. Running the scripts without arguments will use default routes (this is preferred for most use cases) Use `--help` on any
 of these scripts to see its arguments.
 
