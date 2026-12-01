@@ -14,6 +14,7 @@ A RESTful backend for the Wearable Health Detective project, built with **Python
   - [Running the Server](#running-the-server)
 - [API Endpoints](#api-endpoints)
   - [Get Patient History](#get-patient-history)
+  - [Get Glucose Prediction](#get-glucose-prediction)
   - [Submit Health Readings](#submit-health-readings)
   - [Generate Health Analysis](#generate-health-analysis)
 - [Gemini Integration](#gemini-integration)
@@ -178,6 +179,45 @@ Retrieves the patient's most recent 24 hours of available health history.
 
 - `200 OK` — Patient history returned successfully.
 - `404 Not Found` — Patient monitor does not exist.
+
+### Get Glucose Prediction
+
+```http
+GET /v1/patients/{patient_id}/prediction
+```
+
+Forecasts glucose 30 minutes after the patient's latest usable glucose reading.
+It uses the latest 12 distinct glucose readings in the current segment. A gap
+greater than 30 minutes starts a new segment. Replay readings become available to
+the forecast after they are accepted by `POST /readings`.
+
+The route uses the committed glucose-only TCN trained on 20 patients. Its CPU
+inference dependencies (`torch` and `scikit-learn`) are in `requirements.txt`.
+
+```bash
+curl http://127.0.0.1:8000/v1/patients/HUPA0001P/prediction
+```
+
+**Successful response (`200 OK`):**
+
+```json
+{
+  "patient_id": "HUPA0001P",
+  "based_on_time": "2018-06-25T08:00:00",
+  "prediction_time": "2018-06-25T08:30:00",
+  "horizon_minutes": 30,
+  "predicted_glucose": 124.7,
+  "model": "tcn_model_all_eligible_users_persistence_fallback"
+}
+```
+
+`based_on_time` is the last input reading's timestamp. `prediction_time` is the
+time being predicted, and `predicted_glucose` is the model estimate in mg/dL.
+`model` identifies the checkpoint used.
+
+- `404 Not Found` — The patient has no monitor.
+- `409 Conflict` — The current glucose segment has fewer than 12 usable readings.
+- `503 Service Unavailable` — The model or its dependencies could not be loaded.
 
 ### Submit Health Readings
 
