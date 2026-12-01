@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -115,8 +115,19 @@ def post_readings(patient_id: str, input_data: HealthDataPoint) -> ReadingsRespo
     """Accept one patient reading and return flags produced by that update."""
     monitor = data_manager.get_or_create_monitor(patient_id)
 
+    # Stored data has no timezone, and pandas can't compare times with and
+    # without one, so a timezone-aware reading (e.g. "...Z") is converted to UTC
+    # and its timezone dropped.
+    reading = input_data.model_dump()
+    if reading["time"].tzinfo is not None:
+        reading["time"] = reading["time"].astimezone(timezone.utc).replace(tzinfo=None)
+
     # PatientMonitor.add() expects a DataFrame, even for a single reading.
-    row = pd.DataFrame([input_data.model_dump()])
+    # Optional fields sent as null would otherwise become object columns holding
+    # None, which breaks numeric comparisons in the flagger (e.g. carbs > 0).
+    row = pd.DataFrame([reading])
+    values = [column for column in row.columns if column != "time"]
+    row[values] = row[values].astype(float)
     flags = monitor.add(row)
 
     # Include both newly finalized flags and events still in progress.
