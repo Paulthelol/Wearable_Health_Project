@@ -12,7 +12,7 @@ Copy `.env.example` to `.env.local`, then set `VITE_DATA_SOURCE=api` to connect 
 ### With the backend (api/)
 From the project root:
 ```bash
-python utils/split_datasets_last_2_days.py   # creates datasets/processedData/pastData + newData
+python utils/split_datasets_last_24_hrs.py   # creates datasets/processedData/pastData + newData
 uvicorn api.main:app --reload                # http://localhost:8000
 ```
 Then in `dashboard/`, set `VITE_DATA_SOURCE=api` in `.env.local` and run `npm run dev`. AI insights need `GEMINI_API_KEY` in `api/.env.local`; without it the card says the key isn't configured.
