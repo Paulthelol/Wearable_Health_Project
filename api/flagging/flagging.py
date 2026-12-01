@@ -11,8 +11,10 @@ Design choices (vs. a plain "outside the average range" rule):
     glucose spikes we are trying to flag don't inflate the "normal" range.
   - Glucose is flagged every time it crosses a threshold (>= 180 high,
     <= 70 low), even if it is bouncing around the line. Other events need
-    several readings in a row (15 min by default), so one noisy reading
-    doesn't create a flag.
+    to last a while (15 min by default), so one noisy reading doesn't create
+    a flag.
+  - Everything is measured in real time, not reading counts, so 5-min and
+    15-min CGMs (and a mix of both) give the same durations and rates.
   - Time spent outside the thresholds gets its own daily flag
     (check_time_out_of_range), separate from the individual crossings.
   - Glucose rate of change is flagged, not just the level - a fast drop matters
@@ -42,7 +44,7 @@ point out patterns, not medical advice.
 Run on every patient file:  python flagging.py [input_dir] [output_dir]
 Or use named paths:  python flagging.py -i input_dir -o output_dir
 Replay the files as live data:  python flagging.py [input_dir] [output_dir] --live [N]
-  (N readings per update, default 1 = one every 5 minutes, like a real sensor)
+  (N readings per update, default 1 = one at a time, like a real sensor)
 Writes one CSV per check (glucose_range.csv, activity.csv, ...) plus summary.csv.
 """
 
@@ -59,7 +61,9 @@ import pandas as pd
 INPUT_DIR = Path("../../datasets/initialData")
 OUTPUT_DIR = Path("../../datasets/processedData/flags")
 SEPARATOR = ","
-STEP_MINUTES = 5                 # one reading every 5 minutes
+STEP_MINUTES = 5                 # usual CGM interval, used only when a reading's own can't be measured
+MAX_GAP_MINUTES = 30             # a longer gap between glucose readings starts a new segment
+                                 # (the same rule as utils/segment_datasets.py)
 
 # Glucose ranges in mg/dL - International Consensus on Time in Range (2019).
 # Team decision: the thresholds themselves count, so >= 180 is high, <= 70 is low.
@@ -67,7 +71,7 @@ GLUCOSE_VERY_LOW = 54            # critical below this
 GLUCOSE_LOW = 70
 GLUCOSE_HIGH = 180
 GLUCOSE_VERY_HIGH = 250          # critical above this
-MIN_EVENT_READINGS = 3           # 3 x 5 min = 15 min, the consensus CGM event length
+MIN_EVENT_MINUTES = 15           # the consensus CGM event length
 
 # Most of the day a person should spend in each band, in % (same consensus)
 TIME_OUT_OF_RANGE_LIMITS = {"very_low": 1, "low": 4, "high": 25, "very_high": 5}
@@ -79,14 +83,15 @@ POSTPRANDIAL_RISE = 60           # rise above the pre-meal value that counts as 
 
 RAPID_RATE = 2.0                 # mg/dL per minute
 VERY_RAPID_RATE = 3.0
+RATE_WINDOW_MINUTES = 15         # glucose rate = slope over the last ~15 min of readings
 
 BOLUS_LOOKBACK_HOURS = 3         # "has the patient bolused in the last 3 hours?"
 MAD_K = 3.0                      # how far from a personal baseline counts as unusual
 
 # Before a new user has enough history for a personal baseline
 STANDARD_RESTING_HR_LIMIT = 100  # bpm - resting tachycardia
-MIN_RESTING_READINGS = 100       # ~8 h of still readings before learning resting HR
-READINGS_PER_DAY = 24 * 60 // STEP_MINUTES
+MIN_RESTING_MINUTES = 500        # ~8 h of still time before learning resting HR
+DAY_MINUTES = 24 * 60
 MIN_BASELINE_DAYS = 5            # full days needed before "unusual activity day" flags
 
 # Columns every file must have. Everything else is optional (see REQUIRES).
@@ -138,10 +143,11 @@ class Flag:
     details: Dict[str, int]      # 0/1 columns for this check (see CHECK_COLUMNS)
     value: Optional[float] = None
     daily: bool = False          # covers a whole day (only final once the day is over)
+    step_min: float = STEP_MINUTES  # time the last reading covers (set by run_all_checks)
 
     @property
     def duration_min(self) -> int:
-        return int((self.end - self.start).total_seconds() / 60) + STEP_MINUTES
+        return int(round((self.end - self.start).total_seconds() / 60 + self.step_min))
 
 
 @dataclass
@@ -180,7 +186,9 @@ class PatientTimeSeries:
 
     @property
     def days(self) -> float:
-        return len(self.df) * STEP_MINUTES / (60 * 24)
+        if "step_min" in self.df.columns:
+            return self.df["step_min"].sum() / DAY_MINUTES
+        return len(self.df) * STEP_MINUTES / DAY_MINUTES
 
 
 # ---- Shared helpers --------------------------------------------------------
@@ -230,19 +238,11 @@ def prepare(df: pd.DataFrame, last_bolus: Optional[pd.Timestamp] = None,
         raise ValueError(f"Missing required column(s): {', '.join(sorted(missing))}")
 
     df = df.copy()
-    has_source_segments = "segment" in df.columns
     df["time"] = pd.to_datetime(df["time"])
     df = df.sort_values("time").reset_index(drop=True)
-
-    if has_source_segments:
-        # Preserve the boundaries assigned by the segmentation pipeline.
-        gap = df["segment"].ne(df["segment"].shift())
-    else:
-        # For unsegmented inputs, start a segment whenever cadence is interrupted.
-        gap = df["time"].diff() != pd.Timedelta(minutes=STEP_MINUTES)
-    df["segment"] = gap.cumsum()
-
-    df["glucose_rate"] = rolling_slope(df["glucose"], df["segment"], window=4)
+    df["segment"] = assign_segments(df)
+    df["step_min"] = reading_minutes(df)
+    df["glucose_rate"] = rolling_slope(df)
     if "bolus_volume_delivered" in df.columns:
         df["minutes_since_bolus"] = minutes_since(df, df["bolus_volume_delivered"] > 0, last_bolus)
     else:
@@ -255,18 +255,60 @@ def prepare(df: pd.DataFrame, last_bolus: Optional[pd.Timestamp] = None,
     return df
 
 
-def rolling_slope(series: pd.Series, segment: pd.Series, window: int) -> pd.Series:
-    """Line-of-best-fit slope over the last `window` readings, in mg/dL per minute.
-    Smoother than a plain difference, so CGM noise doesn't look like a fast change."""
-    if len(series) < window:                       # not enough readings yet (new user)
-        return pd.Series(np.nan, index=series.index)
-    x = np.arange(window)
-    kernel = (x - x.mean()) / np.sum((x - x.mean()) ** 2)
-    slopes = np.convolve(series.ffill().to_numpy(float), kernel[::-1], mode="valid")
-    out = pd.Series(np.concatenate([np.full(window - 1, np.nan), slopes]), index=series.index)
-    # Blank out windows that cross a gap in the data
-    out[segment.diff(window - 1) != 0] = np.nan
-    return out / STEP_MINUTES
+def assign_segments(df: pd.DataFrame) -> pd.Series:
+    """Segment ids for a time-sorted frame. A new segment starts after more than
+    MAX_GAP_MINUTES between glucose readings, or where the input's own "segment"
+    column changes. Rows with no source segment (live readings from the API) or
+    segment -1 (no glucose, from utils/segment_datasets.py) continue the current
+    segment, so segmented history and new readings join up."""
+    has_glucose = df["glucose"].notna()
+    last_glucose = df["time"].where(has_glucose).ffill().shift()
+    gap = has_glucose & ((df["time"] - last_glucose) > pd.Timedelta(minutes=MAX_GAP_MINUTES))
+    if "segment" in df.columns:
+        source = pd.to_numeric(df["segment"], errors="coerce")
+        source = source.where(source >= 0).ffill()
+        gap |= source.ne(source.shift()) & source.shift().notna()
+    if not gap.empty:
+        gap.iloc[0] = True
+    return gap.cumsum()
+
+
+def reading_minutes(df: pd.DataFrame) -> pd.Series:
+    """Minutes each glucose reading stands for: the time until the next glucose
+    reading in its segment. A segment's last reading gets the segment's usual
+    interval (STEP_MINUTES if it has only one reading). Rows without glucose
+    get 0, so a sum of these is the time covered by glucose data."""
+    g = df.loc[df["glucose"].notna(), ["time", "segment"]]
+    step = (g.groupby("segment")["time"].shift(-1) - g["time"]).dt.total_seconds() / 60
+    step = step.fillna(step.groupby(g["segment"]).transform("median")).fillna(STEP_MINUTES)
+    return step.reindex(df.index, fill_value=0.0).astype(float)
+
+
+def rolling_slope(df: pd.DataFrame) -> pd.Series:
+    """Line-of-best-fit slope of glucose over the last ~RATE_WINDOW_MINUTES of
+    readings, in mg/dL per minute, using the readings' real times. Smoother than
+    a plain difference, so CGM noise doesn't look like a fast change. The window
+    is a whole number of readings (4 at 5-min cadence, 2 at 15-min) and never
+    crosses a gap; rows without glucose carry their segment's last rate forward."""
+    out = pd.Series(np.nan, index=df.index)
+    g = df[df["glucose"].notna()]
+    for _, seg in g.groupby("segment"):
+        if len(seg) < 2:
+            continue
+        x = (seg["time"] - seg["time"].iloc[0]).dt.total_seconds().to_numpy() / 60
+        y = seg["glucose"].to_numpy(float)
+        cadence = np.median(np.diff(x))
+        window = max(2, int(round(RATE_WINDOW_MINUTES / cadence)) + 1) if cadence > 0 else 2
+        if len(seg) < window:                      # not enough readings yet (new user)
+            continue
+        xs = np.lib.stride_tricks.sliding_window_view(x, window)
+        ys = np.lib.stride_tricks.sliding_window_view(y, window)
+        xc = xs - xs.mean(axis=1, keepdims=True)
+        denom = (xc ** 2).sum(axis=1)
+        num = (xc * (ys - ys.mean(axis=1, keepdims=True))).sum(axis=1)
+        slope = np.divide(num, denom, out=np.full_like(num, np.nan), where=denom > 0)
+        out.loc[seg.index[window - 1:]] = slope
+    return out.groupby(df["segment"]).ffill()
 
 
 def minutes_since(df: pd.DataFrame, happened: pd.Series,
@@ -279,18 +321,24 @@ def minutes_since(df: pd.DataFrame, happened: pd.Series,
     return (df["time"] - last).dt.total_seconds() / 60
 
 
-def runs(mask: pd.Series, df: pd.DataFrame, min_len: int = MIN_EVENT_READINGS):
+def runs(mask: pd.Series, df: pd.DataFrame, min_minutes: float = MIN_EVENT_MINUTES):
     """(start, end) row positions of every stretch where `mask` is true for at
-    least `min_len` readings in a row, without crossing a data gap."""
-    m = mask.fillna(False).to_numpy(bool)
+    least `min_minutes` (including the time the last reading covers), without
+    crossing a data gap. Rows without glucose are skipped, so an event row in
+    the middle of a stretch doesn't split it."""
+    rows = np.flatnonzero(df["glucose"].notna().to_numpy())
+    m = mask.fillna(False).to_numpy(bool)[rows]
     if not m.any():
         return []
-    seg = df["segment"].to_numpy()
+    seg = df["segment"].to_numpy()[rows]
     change = np.r_[True, (m[1:] != m[:-1]) | (seg[1:] != seg[:-1])]
     starts = np.flatnonzero(change)
     ends = np.r_[starts[1:] - 1, len(m) - 1]
-    keep = m[starts] & (ends - starts + 1 >= min_len)
-    return list(zip(starts[keep], ends[keep]))
+    s, e = rows[starts], rows[ends]
+    times = df["time"].to_numpy()
+    minutes = (times[e] - times[s]) / np.timedelta64(1, "m") + df["step_min"].to_numpy(float)[e]
+    keep = m[starts] & (minutes >= min_minutes)
+    return list(zip(s[keep], e[keep]))
 
 
 def robust_range(values: pd.Series, k: float = MAD_K):
@@ -305,7 +353,8 @@ def robust_range(values: pd.Series, k: float = MAD_K):
 
 
 def duration_minutes(df: pd.DataFrame, start: int, end: int) -> int:
-    return int((end - start + 1) * STEP_MINUTES)
+    elapsed = (df["time"][end] - df["time"][start]).total_seconds() / 60
+    return int(round(elapsed + df["step_min"][end]))
 
 
 def is_low(glucose: pd.Series) -> pd.Series:
@@ -316,19 +365,27 @@ def is_high(glucose: pd.Series) -> pd.Series:
     return glucose >= GLUCOSE_HIGH
 
 
-def glucose_bands(glucose: pd.Series) -> dict:
-    """% of readings in each band. "low" includes "very_low" and "high"
-    includes "very_high", matching how the consensus targets are written."""
-    g = glucose.dropna()
-    if g.empty:
+def glucose_bands(glucose: pd.Series, minutes: Optional[pd.Series] = None) -> dict:
+    """% of time in each band (each reading weighted by the minutes it covers;
+    % of readings if not given). "low" includes "very_low" and "high" includes
+    "very_high", matching how the consensus targets are written."""
+    keep = glucose.notna()
+    g = glucose[keep]
+    w = pd.Series(1.0, index=g.index) if minutes is None else minutes[keep].astype(float)
+    total = w.sum()
+    if g.empty or total <= 0:
         return {"very_low": np.nan, "low": np.nan, "in_range": np.nan,
                 "high": np.nan, "very_high": np.nan}
+
+    def pct(mask: pd.Series) -> float:
+        return 100 * w[mask].sum() / total
+
     return {
-        "very_low": 100 * (g < GLUCOSE_VERY_LOW).mean(),
-        "low": 100 * is_low(g).mean(),
-        "in_range": 100 * (~is_low(g) & ~is_high(g)).mean(),
-        "high": 100 * is_high(g).mean(),
-        "very_high": 100 * (g > GLUCOSE_VERY_HIGH).mean(),
+        "very_low": pct(g < GLUCOSE_VERY_LOW),
+        "low": pct(is_low(g)),
+        "in_range": pct(~is_low(g) & ~is_high(g)),
+        "high": pct(is_high(g)),
+        "very_high": pct(g > GLUCOSE_VERY_HIGH),
     }
 
 
@@ -338,17 +395,19 @@ def hours_minutes(minutes: float) -> str:
 
 
 def full_day_calories(df: pd.DataFrame) -> pd.Series:
-    """Calories burned per date, for days with at least 80% of their readings."""
-    daily = df.groupby("date")["calories"].agg(["sum", "count"])
-    return daily.loc[daily["count"] >= 0.8 * READINGS_PER_DAY, "sum"]
+    """Calories burned per date, for days with calorie data covering at least 80%
+    of the day."""
+    covered = df["step_min"].where(df["calories"].notna(), 0.0)
+    daily = pd.DataFrame({"sum": df["calories"], "minutes": covered}).groupby(df["date"]).sum()
+    return daily.loc[daily["minutes"] >= 0.8 * DAY_MINUTES, "sum"]
 
 
 def fasting_days(df: pd.DataFrame) -> pd.Series:
     """Median fasting glucose (4+ h since carbs) per date, for dates with at
     least 1 h of fasting readings."""
     fasting = df[df["minutes_since_carbs"] >= FASTING_HOURS * 60]
-    daily = fasting.groupby("date")["glucose"].agg(["median", "count"])
-    return daily.loc[daily["count"] >= 12, "median"]
+    daily = fasting.groupby("date").agg(median=("glucose", "median"), minutes=("step_min", "sum"))
+    return daily.loc[daily["minutes"] >= 60, "median"]
 
 
 def find_corrections(df: pd.DataFrame):
@@ -356,6 +415,7 @@ def find_corrections(df: pd.DataFrame):
     bolus - a bolus with no carbs nearby and no other bolus in the next 3 h."""
     times = df["time"].to_numpy()
     glucose = df["glucose"].to_numpy(float)
+    step = df["step_min"].to_numpy(float)
     carb_times = df.loc[df["carb_input"] > 0, "time"].to_numpy()
     bolus_idx = np.flatnonzero(df["bolus_volume_delivered"].to_numpy() > 0)
     bolus_times = times[bolus_idx]
@@ -371,7 +431,10 @@ def find_corrections(df: pd.DataFrame):
         if carbs_near.any() or other_bolus.any():
             continue
         j = np.searchsorted(times, t0 + three_h)
-        if j >= len(times) or times[j] - (t0 + three_h) > np.timedelta64(10, "m"):
+        if j >= len(times):
+            continue
+        tolerance = np.timedelta64(int(max(10, step[j])), "m")   # one reading's worth
+        if times[j] - (t0 + three_h) > tolerance:
             continue                              # no reading ~3 h later
         corrections.append((i, j, (glucose[i] - glucose[j]) / units))
     return corrections
@@ -386,11 +449,11 @@ def compute_baselines(df: pd.DataFrame) -> Baselines:
         return b
     if has(df, "steps", "heart_rate"):
         resting = df["steps"] == 0
-        if resting.sum() >= MIN_RESTING_READINGS:
+        if df.loc[resting, "step_min"].sum() >= MIN_RESTING_MINUTES:
             usual, _, upper = robust_range(df.loc[resting, "heart_rate"])
             b.resting_hr = (usual, upper)
     if has(df, "calories"):
-        if df["calories"].notna().sum() >= READINGS_PER_DAY:
+        if df.loc[df["calories"].notna(), "step_min"].sum() >= DAY_MINUTES:
             b.calories_upper = robust_range(df["calories"])[2]
         daily = full_day_calories(df)
         if len(daily) >= MIN_BASELINE_DAYS:
@@ -413,7 +476,7 @@ def check_glucose_range(series: PatientTimeSeries) -> List[Flag]:
     critical > 250). No minimum length - if glucose bounces around 180, each
     crossing is its own flag."""
     df, flags = series.df, []
-    for start, end in runs(is_low(df["glucose"]), df, min_len=1):
+    for start, end in runs(is_low(df["glucose"]), df, min_minutes=0):
         lowest = df["glucose"].iloc[start:end + 1].min()
         critical = lowest < GLUCOSE_VERY_LOW
         flags.append(Flag(
@@ -422,7 +485,7 @@ def check_glucose_range(series: PatientTimeSeries) -> List[Flag]:
             {"low": 1, "high": 0, "critical": int(critical)},
             lowest,
         ))
-    for start, end in runs(is_high(df["glucose"]), df, min_len=1):
+    for start, end in runs(is_high(df["glucose"]), df, min_minutes=0):
         highest = df["glucose"].iloc[start:end + 1].max()
         critical = highest > GLUCOSE_VERY_HIGH
         flags.append(Flag(
@@ -439,13 +502,12 @@ def check_time_out_of_range(series: PatientTimeSeries) -> List[Flag]:
     when the day met the consensus targets, warning when it missed one,
     critical when too much of it was very low or very high."""
     df, flags = series.df, []
-    full_day = 0.8 * 24 * 60 / STEP_MINUTES
     for date, day in df.groupby("date"):
-        readings = day["glucose"].notna().sum()
-        if readings < full_day:
+        covered = day["step_min"].sum()          # minutes of the day with glucose data
+        if covered < 0.8 * DAY_MINUTES:
             continue
-        pct = glucose_bands(day["glucose"])
-        minutes = {band: p / 100 * readings * STEP_MINUTES for band, p in pct.items()}
+        pct = glucose_bands(day["glucose"], day["step_min"])
+        minutes = {band: p / 100 * covered for band, p in pct.items()}
         outside = minutes["low"] + minutes["high"]
         missed = [b for b, limit in TIME_OUT_OF_RANGE_LIMITS.items() if pct[b] > limit]
         if {"very_low", "very_high"} & set(missed):
@@ -497,7 +559,7 @@ def check_postprandial_spikes(series: PatientTimeSeries) -> List[Flag]:
         t0 = times[i]
         hi = np.searchsorted(times, t0 + np.timedelta64(POSTPRANDIAL_HOURS, "h"), side="right")
         window = glucose[i:hi]
-        if len(window) < 0.75 * POSTPRANDIAL_HOURS * 60 / STEP_MINUTES:
+        if df["step_min"].to_numpy()[i:hi].sum() < 0.75 * POSTPRANDIAL_HOURS * 60:
             continue                              # not enough data after the meal
         peak_pos = i + int(np.nanargmax(window))
         peak, rise = glucose[peak_pos], glucose[peak_pos] - glucose[i]
@@ -522,7 +584,7 @@ def check_rapid_change(series: PatientTimeSeries) -> List[Flag]:
     df, flags = series.df, []
     rate = df["glucose_rate"]
     for direction, mask in (("falling", rate < -RAPID_RATE), ("rising", rate > RAPID_RATE)):
-        for start, end in runs(mask, df, min_len=2):
+        for start, end in runs(mask, df, min_minutes=10):
             part = rate.iloc[start:end + 1]
             fastest = part.min() if direction == "falling" else part.max()
             very_fast = abs(fastest) > VERY_RAPID_RATE
@@ -572,7 +634,7 @@ def check_activity(series: PatientTimeSeries) -> List[Flag]:
     after = pd.Timedelta(hours=1)
 
     # 30 min minimum - short bursts (walking to a meeting) aren't worth a flag
-    for start, end in runs(df["calories"] > upper, df, min_len=6) if upper is not None else []:
+    for start, end in runs(df["calories"] > upper, df, min_minutes=30) if upper is not None else []:
         part = df.iloc[start:end + 1]
         recent_bolus = part["minutes_since_bolus"].iloc[0] <= BOLUS_LOOKBACK_HOURS * 60
         falling = part["glucose_rate"].mean() < -1 or part["glucose"].iloc[-1] < 100
@@ -620,7 +682,7 @@ def check_insulin_timing(series: PatientTimeSeries) -> List[Flag]:
     lookback = BOLUS_LOOKBACK_HOURS * 60
     # Can't say "no bolus in the last 3 h" until there are 3 h of history to look at
     history_starts = series.history_start + pd.Timedelta(minutes=lookback)
-    for start, end in runs(is_high(df["glucose"]), df, min_len=6):
+    for start, end in runs(is_high(df["glucose"]), df, min_minutes=30):
         since = df["minutes_since_bolus"][start]
         if df["time"][start] < history_starts or pd.isna(since):
             continue
@@ -693,6 +755,10 @@ def run_all_checks(series: PatientTimeSeries) -> List[Flag]:
     flags = []
     for check in available_checks(series.df):
         flags.extend(check(series))
+    # Each flag's duration includes the time its last reading covers
+    step = dict(zip(series.df["time"], series.df["step_min"]))
+    for f in flags:
+        f.step_min = step.get(f.end, STEP_MINUTES)
     return sorted(flags, key=lambda f: f.start)
 
 
@@ -906,7 +972,7 @@ def main() -> None:
                          "end": f.end, "duration_min": f.duration_min, "value": f.value,
                          **f.details})
         counts = pd.Series([f.check for f in flags], dtype=str).value_counts()
-        bands = glucose_bands(series.df["glucose"])
+        bands = glucose_bands(series.df["glucose"], series.df["step_min"])
         summary.append({
             "patient": series.patient_id,
             "days": round(series.days, 1),
