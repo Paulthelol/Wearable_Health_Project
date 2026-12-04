@@ -144,7 +144,7 @@ export default function App() {
     <main className="wrap">
       <header className="page-heading">
         <div>
-          <h1>Glucose overview</h1>
+          <h1>GlucoCast</h1>
           {recordingDate && <p className="muted">{recordingDate}</p>}
         </div>
         <div className="page-controls">
