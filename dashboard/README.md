@@ -12,7 +12,7 @@ Use the **Data source** selector to switch between Sample data and Recorded data
 ### With the backend (api/)
 From the project root:
 ```bash
-python utils/split_datasets_last_2_days.py   # creates datasets/processedData/pastData + newData
+python utils/split_datasets_last_24_hrs.py   # creates datasets/processedData/pastData + newData
 uvicorn api.main:app --reload                # http://localhost:8000
 ```
 Then run `npm run dev` from `dashboard/` and select **Recorded data**. Recorded AI insights require `GEMINI_API_KEY` in `api/.env.local`.

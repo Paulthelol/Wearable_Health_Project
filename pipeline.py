@@ -13,6 +13,7 @@ PROCESSING_SCRIPTS = [
     "normalize_fitbit.py",
     "align_datasets.py",
     "segment_datasets.py",
+    "split_datasets_last_24_hrs.py",
 ]
 
 
@@ -40,6 +41,9 @@ def main():
         "segment_datasets.py": [
             "--input", args.output / "alignedData", "--output", args.output / "segmentedData",
             "--reports", args.reports / "segmentedData",
+        ],
+        "split_datasets_last_24_hrs.py": [
+            "--input", args.output / "alignedData", "--output", args.output,
         ],
     }
 

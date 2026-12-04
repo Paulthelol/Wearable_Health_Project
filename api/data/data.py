@@ -12,10 +12,12 @@ HISTORICAL_DATA = DATASET_FOLDER / "pastData"
 NEW_DATA = DATASET_FOLDER / "newData"
 
 class HealthDataPoint(BaseModel):
-    # Every reading needs a timestamp and glucose value; other sensor streams
-    # are optional, and checks that need missing streams will be skipped.
+    # Every reading needs a timestamp; glucose is optional because carb and
+    # insulin entries often arrive on their own row without a glucose value.
+    # Other sensor streams are optional too, and checks that need missing
+    # streams will be skipped.
     time: datetime
-    glucose: float
+    glucose: Optional[float] = None
     strip_glucose: Optional[float] = None
     rapid_insulin: Optional[float] = None
     long_insulin: Optional[float] = None
