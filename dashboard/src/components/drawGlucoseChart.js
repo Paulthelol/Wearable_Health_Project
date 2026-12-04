@@ -1,98 +1,136 @@
 import { fmtTime as time, whole as number } from '../utils/glucose.js';
 import { SEVERITIES } from '../utils/flags.js';
 
-const minute = 60_000;
+const MAX_CONNECTED_GAP_MS = 30 * 60_000;
+const FORECAST_DASH = [4, 5];
 
-// Paint the data layers in chart coordinates. Return geometry for pointer inspection.
-export default function drawGlucoseChart(canvas, { view, forecast, lastForecast, flags, activeFlag, metric, loading }) {
+// Paint the chart and return the point positions used by the hover tooltip.
+export default function drawGlucoseChart(
+  canvas,
+  { view, forecast, lastForecast, forecastHistory, flags, activeFlag, metric, loading }
+) {
   const ctx = canvas.getContext('2d');
   const latest = view.latest;
   const theme = getComputedStyle(canvas);
   const palette = {
     ink: '#152437', muted: '#526176', grid: '#e1e8ef', plot: '#203d5a',
     teal: '#08645a', band: '#e3f4ef',
-    forecast: theme.getPropertyValue('--forecast').trim(), future: theme.getPropertyValue('--forecast-soft').trim(),
+    forecast: theme.getPropertyValue('--forecast').trim(),
+    future: theme.getPropertyValue('--forecast-soft').trim(),
     critical: '#a11a31', warning: '#795000', info: '#1b469d',
-    criticalFill: 'rgba(192, 42, 68, .08)', warningFill: 'rgba(191, 124, 0, .09)', infoFill: 'rgba(36, 89, 195, .08)'
+    criticalFill: 'rgba(192, 42, 68, .08)',
+    warningFill: 'rgba(191, 124, 0, .09)',
+    infoFill: 'rgba(36, 89, 195, .08)',
   };
   const { width, height } = canvas.getBoundingClientRect();
   if (!width || !height) return;
+
+  // Use CSS pixels for layout and device pixels for a sharp canvas.
   const pixelRatio = window.devicePixelRatio || 1;
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  if (!view.valid.length) {
-    write(loading ? 'Loading readings…' : 'No glucose readings in this window.',
-      width / 2, height / 2, { fill: palette.muted, align: 'center', size: 13 });
-    return null;
-  }
+
   // Keep the horizon and scale from the last successful estimate while the next one is pending.
   const forecastTime = lastForecast
     ? latest.time + (Date.parse(lastForecast.prediction_time) - Date.parse(lastForecast.based_on_time))
     : view.end;
-  const end = Math.max(view.end, forecastTime);
-  const narrow = width < 480;
-  const axisSize = narrow ? 13 : 14;
-  const valueSize = narrow ? 18 : 20;
+  const plotEnd = Math.max(view.end, forecastTime);
+
+  // Include saved forecasts in the shaded area and use the live result for its target time.
+  const estimates = forecastHistory.filter(point => point.time <= plotEnd &&
+    (!lastForecast || point.time !== forecastTime));
+  if (forecast) {
+    estimates.push({ time: forecastTime, glucose: forecast.predicted_glucose });
+    estimates.sort((a, b) => a.time - b.time);
+  }
+  if (!latest && !estimates.length) {
+    write(loading ? 'Loading readings…' : 'No glucose readings in this window.',
+      width / 2, height / 2, { fill: palette.muted, align: 'center', size: 13 });
+    return null;
+  }
+
+  const isNarrow = width < 480;
+  const axisSize = isNarrow ? 13 : 14;
+  const valueSize = isNarrow ? 18 : 20;
   const box = {
-    left: metric ? 58 : narrow ? 17 : 25,
+    left: metric ? 58 : isNarrow ? 17 : 25,
     right: width - 53,
     top: 34,
-    bottom: height - 55
+    bottom: height - 55,
   };
-  const min = Math.min(40, Math.floor(Math.min(...view.valid.map(p => p.glucose), lastForecast?.predicted_glucose ?? 40) / 10) * 10);
-  const max = Math.max(240, Math.ceil(Math.max(...view.valid.map(p => p.glucose), lastForecast?.predicted_glucose ?? 240) / 40) * 40);
-  const x = ms => box.left + (ms - view.start) / (end - view.start) * (box.right - box.left);
-  const y = value => box.bottom - (value - min) / (max - min) * (box.bottom - box.top);
-  const lastX = x(latest.time);
-  const lastTime = time(latest.time);
+  const glucoseValues = [...view.valid, ...estimates].map(point => point.glucose);
+  const minGlucose = Math.min(
+    40,
+    Math.floor(Math.min(...glucoseValues, lastForecast?.predicted_glucose ?? 40) / 10) * 10
+  );
+  const maxGlucose = Math.max(
+    240,
+    Math.ceil(Math.max(...glucoseValues, lastForecast?.predicted_glucose ?? 240) / 40) * 40
+  );
+  const timeToX = ms => box.left + (ms - view.start) / (plotEnd - view.start) * (box.right - box.left);
+  const glucoseToY = value => box.bottom - (value - minGlucose) / (maxGlucose - minGlucose) * (box.bottom - box.top);
+  const latestX = latest && timeToX(latest.time);
+  const latestTimeLabel = latest ? time(latest.time) : '';
   const timeBaseline = box.bottom + 22;
+
+  // Paint the forecast area and glucose target range before drawing the data.
   if (lastForecast) {
     ctx.fillStyle = palette.future;
-    ctx.fillRect(lastX, box.top, box.right - lastX, box.bottom - box.top);
+    ctx.fillRect(latestX, box.top, box.right - latestX, box.bottom - box.top);
   }
   ctx.fillStyle = palette.band;
-  ctx.fillRect(box.left, y(180), x(view.end) - box.left, y(70) - y(180));
+  ctx.fillRect(box.left, glucoseToY(180), timeToX(view.end) - box.left, glucoseToY(70) - glucoseToY(180));
   line([[box.right, box.top], [box.right, box.bottom]], palette.grid, 1);
   write('mg/dL', box.right + 6, 20, { size: axisSize, weight: 700, fill: palette.plot });
-  for (const tick of [...new Set([min, 70, 120, 180, max])].sort((a, b) => a - b)) {
-    const threshold = tick === 70 || tick === 180;
-    line([[box.left, y(tick)], [box.right, y(tick)]], threshold ? '#79a99e' : palette.grid, 1, threshold ? [3, 4] : []);
-    line([[box.right, y(tick)], [box.right + 3, y(tick)]], threshold ? '#79a99e' : '#b6c3d2', 1);
-    write(String(tick), box.right + 8, y(tick) + 4,
-      { fill: threshold ? palette.teal : palette.muted, size: axisSize, weight: threshold ? 700 : 500 });
+  const glucoseTicks = [...new Set([minGlucose, 70, 120, 180, maxGlucose])].sort((a, b) => a - b);
+  for (const tick of glucoseTicks) {
+    const isThreshold = tick === 70 || tick === 180;
+    const tickY = glucoseToY(tick);
+    line([[box.left, tickY], [box.right, tickY]], isThreshold ? '#79a99e' : palette.grid, 1, isThreshold ? [3, 4] : []);
+    line([[box.right, tickY], [box.right + 3, tickY]], isThreshold ? '#79a99e' : '#b6c3d2', 1);
+    write(String(tick), box.right + 8, tickY + 4, {
+      fill: isThreshold ? palette.teal : palette.muted,
+      size: axisSize,
+      weight: isThreshold ? 700 : 500,
+    });
   }
-  const measuredRight = x(view.end);
+
+  // Give the latest reading and forecast time priority when axis labels compete for space.
+  const measuredRight = timeToX(view.end);
   const tickCount = Math.max(2, Math.min(6, Math.floor((measuredRight - box.left) / 108)));
   const forecastTimeLabel = lastForecast ? time(forecastTime) : '';
-  const forecastTimeX = x(forecastTime) + 8;
+  const forecastTimeX = timeToX(forecastTime) + 8;
   ctx.font = chartFont(axisSize, 700);
-  const lastTimeHalf = ctx.measureText(lastTime).width / 2;
+  const latestLabelHalfWidth = ctx.measureText(latestTimeLabel).width / 2;
   const forecastTimeLeft = forecastTimeX - ctx.measureText(forecastTimeLabel).width;
-  const lastTimeRight = lastX + lastTimeHalf;
-  const stackForecastTime = forecastTimeLeft < lastTimeRight + 10;
+  const latestLabelRight = latestX + latestLabelHalfWidth;
+  const stackForecastTime = forecastTimeLeft < latestLabelRight + 10;
   let previousTickRight = -Infinity;
-  for (let i = 0; i < tickCount; i++) {
-    const ms = view.start + (view.end - view.start) * i / tickCount;
-    const tx = x(ms);
-    const label = time(ms);
+  for (let index = 0; index < tickCount; index++) {
+    const tickTime = view.start + (view.end - view.start) * index / tickCount;
+    const tickX = timeToX(tickTime);
+    const label = time(tickTime);
     ctx.font = chartFont(axisSize, 500);
     const labelWidth = ctx.measureText(label).width;
-    const labelLeft = i ? tx - labelWidth / 2 : tx;
+    const labelLeft = index ? tickX - labelWidth / 2 : tickX;
     const labelRight = labelLeft + labelWidth;
-    const overlapsLatest = labelLeft < lastTimeRight + 10 && labelRight > lastX - lastTimeHalf - 10;
+    const overlapsLatest = latest && labelLeft < latestLabelRight + 10 &&
+      labelRight > latestX - latestLabelHalfWidth - 10;
     const overlapsForecast = lastForecast && !stackForecastTime &&
       labelLeft < forecastTimeX + 10 && labelRight > forecastTimeLeft - 10;
     if (labelLeft < previousTickRight + 10 || overlapsLatest || overlapsForecast) continue;
-    write(label, tx, timeBaseline, { fill: palette.muted, size: axisSize, weight: 500, align: i ? 'center' : 'left' });
+    write(label, tickX, timeBaseline, { fill: palette.muted, size: axisSize, weight: 500, align: index ? 'center' : 'left' });
     previousTickRight = labelRight;
   }
+
+  // Group flags that share a band and give single-timestamp flags a visible width.
   const bandLabels = new Map();
   for (const flag of flags) {
-    let startX = Math.max(box.left, x(flag.start));
-    let endX = Math.min(measuredRight, x(flag.end));
+    let startX = Math.max(box.left, timeToX(flag.start));
+    let endX = Math.min(measuredRight, timeToX(flag.end));
     if (endX - startX < 4) {
       startX = Math.max(box.left, Math.min(measuredRight - 4, (startX + endX) / 2 - 2));
       endX = startX + 4;
@@ -112,48 +150,100 @@ export default function drawGlucoseChart(canvas, { view, forecast, lastForecast,
     band.active ||= highlight;
     bandLabels.set(key, band);
   }
-  const metricY = metric ? drawMetric(view, metric, box, x, axisSize) : null;
+  // Wearables use their own vertical scale. Record both scales for the tooltip.
+  const metricToY = metric ? drawWearableMetric(view, metric, box, timeToX, axisSize) : null;
   const hover = {
     box,
     points: view.points.map(reading => ({
-      stamp: reading.time, x: x(reading.time), glucose: reading.glucose,
-      glucoseY: Number.isFinite(reading.glucose) ? y(reading.glucose) : null,
+      stamp: reading.time,
+      x: timeToX(reading.time),
+      glucose: reading.glucose,
+      glucoseY: Number.isFinite(reading.glucose) ? glucoseToY(reading.glucose) : null,
       wearable: metric ? { label: metric.label, unit: metric.unit, value: reading[metric.key] } : null,
-      wearableY: metricY && Number.isFinite(reading[metric.key]) ? metricY(reading[metric.key]) : null
-    }))
+      wearableY: metricToY && Number.isFinite(reading[metric.key]) ? metricToY(reading[metric.key]) : null,
+    })),
   };
-  let previous = null;
+
+  // Break the measured trace at gaps longer than 30 minutes.
+  let previousReading = null;
   for (const reading of view.valid) {
-    const p = [x(reading.time), y(reading.glucose)];
-    if (previous && reading.time - previous.time <= 30 * minute) line([previous.point, p], palette.plot, 2.6);
-    circle(...p, narrow ? 2.4 : 2.7, palette.plot);
-    previous = { time: reading.time, point: p };
-  }
-  const lastY = y(latest.glucose);
-  const lastValueY = Math.max(box.top + valueSize, lastY - 13);
-  circle(lastX, lastY, 6.5, palette.plot, '#fff', 2);
-  write(number(latest.glucose), lastX - 8, lastValueY,
-    { align: 'right', fill: palette.plot, size: valueSize, weight: 750, halo: true });
-  write(lastTime, lastX, timeBaseline,
-    { align: 'center', fill: palette.plot, size: axisSize, weight: 700 });
-  if (forecast) {
-    const fx = x(forecastTime);
-    const fy = y(forecast.predicted_glucose);
-    line([[lastX + 3, lastY], [fx, fy]], palette.forecast, 2.1, [4, 5]);
-    ctx.beginPath();
-    ctx.moveTo(fx, fy - 6); ctx.lineTo(fx + 6, fy); ctx.lineTo(fx, fy + 6); ctx.lineTo(fx - 6, fy); ctx.closePath();
-    ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = palette.forecast; ctx.stroke();
-    const forecastValue = number(forecast.predicted_glucose);
-    ctx.font = chartFont(valueSize, 750);
-    let forecastValueY = Math.min(box.bottom - 4, fy + valueSize + 6);
-    const valueSpacing = valueSize + 4;
-    if (fx - lastX < ctx.measureText(forecastValue).width + 4 && Math.abs(forecastValueY - lastValueY) < valueSpacing) {
-      forecastValueY = lastValueY + valueSpacing <= box.bottom - 4 ? lastValueY + valueSpacing : lastValueY - valueSpacing;
+    const point = [timeToX(reading.time), glucoseToY(reading.glucose)];
+    if (previousReading && reading.time - previousReading.time <= MAX_CONNECTED_GAP_MS) {
+      line([previousReading.point, point], palette.plot, 2.6);
     }
-    write(forecastValue, fx - 8, forecastValueY,
-      { align: 'right', fill: palette.forecast, size: valueSize, weight: 750, halo: true });
-    hover.points.push({ stamp: forecastTime, x: fx, glucose: forecast.predicted_glucose,
-      glucoseY: fy, wearable: null, wearableY: null, estimate: true });
+    circle(...point, isNarrow ? 2.4 : 2.7, palette.plot);
+    previousReading = { time: reading.time, point };
+  }
+
+  const latestY = latest && glucoseToY(latest.glucose);
+  // Continue a recent forecast path through the shaded area. If there's a gap
+  // before that area, start the projection from the latest measured point.
+  const estimateSegments = [];
+  let previousEstimateTime = -Infinity;
+  for (const { time, glucose } of estimates) {
+    const isFutureEstimate = lastForecast && time > latest.time;
+    const continuesProjection = isFutureEstimate && previousEstimateTime >= latest.time - MAX_CONNECTED_GAP_MS;
+    if (!continuesProjection && time - previousEstimateTime > MAX_CONNECTED_GAP_MS) {
+      estimateSegments.push(isFutureEstimate ? [[latestX + 3, latestY]] : []);
+    }
+    estimateSegments.at(-1).push([timeToX(time), glucoseToY(glucose)]);
+    previousEstimateTime = time;
+  }
+  for (const segment of estimateSegments) {
+    if (segment.length > 1) line(segment, palette.forecast, 2.1, FORECAST_DASH);
+    else circle(...segment[0], 3, palette.forecast);
+  }
+
+  const latestValueY = latest && Math.max(box.top + valueSize, latestY - 13);
+  if (latest) {
+    circle(latestX, latestY, 6.5, palette.plot, '#fff', 2);
+    write(number(latest.glucose), latestX - 8, latestValueY, {
+      align: 'right', fill: palette.plot, size: valueSize, weight: 750, halo: true,
+    });
+    write(latestTimeLabel, latestX, timeBaseline, { align: 'center', fill: palette.plot, size: axisSize, weight: 700 });
+  }
+
+  // Mark the newest estimate at the end of the projection.
+  if (forecast) {
+    const forecastX = timeToX(forecastTime);
+    const forecastY = glucoseToY(forecast.predicted_glucose);
+    ctx.beginPath();
+    ctx.moveTo(forecastX, forecastY - 6);
+    ctx.lineTo(forecastX + 6, forecastY);
+    ctx.lineTo(forecastX, forecastY + 6);
+    ctx.lineTo(forecastX - 6, forecastY);
+    ctx.closePath();
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = palette.forecast;
+    ctx.stroke();
+
+    // Move the forecast value label if it would cover the latest measured value.
+    const forecastValueLabel = number(forecast.predicted_glucose);
+    ctx.font = chartFont(valueSize, 750);
+    let forecastValueY = Math.min(box.bottom - 4, forecastY + valueSize + 6);
+    const valueSpacing = valueSize + 4;
+    if (
+      forecastX - latestX < ctx.measureText(forecastValueLabel).width + 4 &&
+      Math.abs(forecastValueY - latestValueY) < valueSpacing
+    ) {
+      forecastValueY = latestValueY + valueSpacing <= box.bottom - 4
+        ? latestValueY + valueSpacing
+        : latestValueY - valueSpacing;
+    }
+    write(forecastValueLabel, forecastX - 8, forecastValueY, {
+      align: 'right', fill: palette.forecast, size: valueSize, weight: 750, halo: true,
+    });
+    hover.points.push({
+      stamp: forecastTime,
+      x: forecastX,
+      glucose: forecast.predicted_glucose,
+      glucoseY: forecastY,
+      wearable: null,
+      wearableY: null,
+      estimate: true,
+    });
   }
   if (lastForecast) {
     write(forecastTimeLabel, forecastTimeX, timeBaseline + (stackForecastTime ? 19 : 0),
@@ -171,14 +261,19 @@ export default function drawGlucoseChart(canvas, { view, forecast, lastForecast,
       const color = palette[severity];
       ctx.font = chartFont(13, 750);
       const halfWidth = Math.min((box.right - box.left) / 2, Math.max(10, ctx.measureText(label).width / 2 + 6));
-      const at = Math.max(box.left + halfWidth, Math.min(center, box.right - halfWidth));
+      const labelX = Math.max(box.left + halfWidth, Math.min(center, box.right - halfWidth));
+
+      // Stack labels onto the first row with enough horizontal space.
       let row = 0;
-      while (placed.some(item => item.row === row && Math.abs(item.at - at) < item.halfWidth + halfWidth + 4)) row++;
+      while (placed.some(item => item.row === row && Math.abs(item.x - labelX) < item.halfWidth + halfWidth + 4)) {
+        row++;
+      }
       const top = box.top + 5 + row * 24;
       if (top + 20 > box.bottom) continue;
-      placed.push({ at, halfWidth, row });
+      placed.push({ x: labelX, halfWidth, row });
+
       ctx.beginPath();
-      ctx.roundRect(at - halfWidth, top, halfWidth * 2, 20, 4);
+      ctx.roundRect(labelX - halfWidth, top, halfWidth * 2, 20, 4);
       ctx.fillStyle = active ? color : '#fff';
       ctx.fill();
       ctx.strokeStyle = color;
@@ -186,55 +281,87 @@ export default function drawGlucoseChart(canvas, { view, forecast, lastForecast,
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = active ? '#fff' : color;
-      ctx.fillText(label, at, top + 15, halfWidth * 2 - 6);
+      ctx.fillText(label, labelX, top + 15, halfWidth * 2 - 6);
     }
   }
-  function drawMetric(view, metric, box, x, axisSize) {
-    const points = view.points.filter(p => Number.isFinite(p[metric.key]));
+
+  function drawWearableMetric(view, metric, box, timeToX, axisSize) {
+    const points = view.points.filter(reading => Number.isFinite(reading[metric.key]));
     if (!points.length) return null;
-    const values = points.map(p => p[metric.key]);
-    const min = (metric.kind === 'line') ? Math.max(0, Math.floor(Math.min(...values) / 10) * 10 - 10) : 0;
+
+    // The heart-rate line has a data-dependent lower bound. Bars start at zero.
+    const values = points.map(reading => reading[metric.key]);
+    const min = metric.kind === 'line' ? Math.max(0, Math.floor(Math.min(...values) / 10) * 10 - 10) : 0;
     const max = Math.max(min + 10, Math.ceil(Math.max(...values) * 1.08 / 10) * 10);
-    const y = value => box.bottom - (value - min) / (max - min) * (box.bottom - box.top);
-    const measuredRight = x(view.end);
+    const metricToY = value => box.bottom - (value - min) / (max - min) * (box.bottom - box.top);
+    const measuredRight = timeToX(view.end);
     const barWidth = Math.min(8, Math.max(2, (measuredRight - box.left) * .55 / points.length));
     write(metric.unit, box.left - 8, 20, { align: 'right', size: axisSize, weight: 700, fill: metric.color });
     for (const value of [min, max]) {
-      write(number(value), box.left - 8, y(value) + 4, { align: 'right', size: axisSize, weight: 550, fill: metric.color });
+      write(number(value), box.left - 8, metricToY(value) + 4, {
+        align: 'right', size: axisSize, weight: 550, fill: metric.color,
+      });
     }
-    let last = null;
-    for (const p of points) {
-      const at = [x(p.time), y(p[metric.key])];
+
+    let previousReading = null;
+    for (const reading of points) {
+      const point = [timeToX(reading.time), metricToY(reading[metric.key])];
       if (metric.kind === 'line') {
-        if (last && p.time - last.time <= 30 * minute) line([last.at, at], metric.color, 2.4);
-        else circle(...at, 2.2, metric.color);
-        last = { time: p.time, at };
+        if (previousReading && reading.time - previousReading.time <= MAX_CONNECTED_GAP_MS) {
+          line([previousReading.point, point], metric.color, 2.4);
+        } else {
+          circle(...point, 2.2, metric.color);
+        }
+        previousReading = { time: reading.time, point };
       } else {
-        const left = Math.max(box.left, at[0] - barWidth / 2);
-        const right = Math.min(measuredRight, at[0] + barWidth / 2);
+        const [barX, barTop] = point;
+        const left = Math.max(box.left, barX - barWidth / 2);
+        const right = Math.min(measuredRight, barX + barWidth / 2);
         ctx.fillStyle = metric.color;
-        ctx.fillRect(left, at[1], right - left, box.bottom - at[1]);
+        ctx.fillRect(left, barTop, right - left, box.bottom - barTop);
       }
     }
-    return y;
+    return metricToY;
   }
+
   function line(points, color, width, dash = []) {
     ctx.beginPath();
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
-    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-    ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    points.forEach(([x, y], index) => {
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
-  function circle(x, y, r, fill, stroke, width = 1) {
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+
+  function circle(x, y, radius, fill, stroke, width = 1) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
   }
+
   function chartFont(size, weight) {
     return weight + ' ' + size + 'px "Segoe UI", system-ui, sans-serif';
   }
+
   function write(text, x, y, { fill = palette.ink, align = 'left', size = 12, weight = 400, halo = false } = {}) {
     ctx.font = chartFont(size, weight);
-    ctx.textAlign = align; ctx.fillStyle = fill;
-    if (halo) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5; ctx.strokeText(text, x, y); }
+    ctx.textAlign = align;
+    ctx.fillStyle = fill;
+    if (halo) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(text, x, y);
+    }
     ctx.fillText(text, x, y);
   }
 }

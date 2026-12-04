@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, fmtTime, whole } from '../utils/glucose.js';
 import { summarizeMetric } from '../utils/metrics.js';
 import LiveControls from './LiveControls.jsx';
@@ -13,7 +13,7 @@ function TooltipRow({ label, value, unit, kind = '' }) {
   return <div className={`tooltip-row ${kind}`}><span>{label}</span><strong>{formatted}</strong></div>;
 }
 
-function ChartPlot({ view, forecast, lastForecast, flags, activeFlag, metric, loading }) {
+function ChartPlot({ view, forecast, lastForecast, forecastHistory, flags, activeFlag, metric, loading }) {
   const canvas = useRef(null);
   const tooltip = useRef(null);
   const geometry = useRef(null);
@@ -21,14 +21,14 @@ function ChartPlot({ view, forecast, lastForecast, flags, activeFlag, metric, lo
 
   useLayoutEffect(() => {
     const redraw = () => {
-      geometry.current = drawGlucoseChart(canvas.current, { view, forecast, lastForecast, flags, activeFlag, metric, loading });
+      geometry.current = drawGlucoseChart(canvas.current, { view, forecast, lastForecast, forecastHistory, flags, activeFlag, metric, loading });
       setInspection(null);
     };
     redraw();
     const observer = new ResizeObserver(redraw);
     observer.observe(canvas.current);
     return () => observer.disconnect();
-  }, [view, forecast, lastForecast, flags, activeFlag, metric, loading]);
+  }, [view, forecast, lastForecast, forecastHistory, flags, activeFlag, metric, loading]);
 
   useLayoutEffect(() => {
     if (!inspection) return;
@@ -43,7 +43,7 @@ function ChartPlot({ view, forecast, lastForecast, flags, activeFlag, metric, lo
 
   function inspect(event) {
     const plot = geometry.current;
-    if (!plot) return;
+    if (!plot?.points.length) return;
     const rect = canvas.current.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -59,11 +59,16 @@ function ChartPlot({ view, forecast, lastForecast, flags, activeFlag, metric, lo
   }
 
   const target = inspection?.target;
-  const label = view.latest
+  const storedPrediction = target && !target.estimate
+    ? forecastHistory.find(point => point.time === target.stamp)?.glucose
+    : undefined;
+  const glucoseLabel = view.latest
     ? `Latest measured glucose ${whole(view.latest.glucose)} mg/dL.` +
       (forecast ? ` Thirty-minute estimate ${whole(forecast.predicted_glucose)} mg/dL.` : '') +
       (flags.length ? ' Numbered bands match the flags list.' : '') + ' Values are also in the readings table.'
     : 'No glucose readings to plot.';
+  const showEstimates = lastForecast || forecastHistory.some(point => point.time <= view.end);
+  const label = showEstimates ? glucoseLabel + ' The dashed purple line shows glucose estimates.' : glucoseLabel;
 
   return (
     <div className="chart-frame">
@@ -90,6 +95,9 @@ function ChartPlot({ view, forecast, lastForecast, flags, activeFlag, metric, lo
             <div className="tooltip-heading">{fmtDate(target.stamp)}</div>
             <TooltipRow label={target.estimate ? 'TCN estimate' : 'Glucose'}
               value={target.glucose} unit="mg/dL" kind={target.estimate ? 'estimate' : ''} />
+            {Number.isFinite(storedPrediction) && (
+              <TooltipRow label="Prediction" value={storedPrediction} unit="mg/dL" kind="estimate" />
+            )}
             {target.wearable && <TooltipRow {...target.wearable} kind="wearable" />}
           </div>
         </>
@@ -126,6 +134,11 @@ export default function GlucoseChart({ view, prediction, flags, activeFlag, load
   const compared = metric ? summarizeMetric(view.points, metric) : null;
   const forecast = view.latest ? prediction.forecast : null;
   const lastForecast = view.latest ? prediction.lastForecast : null;
+  const forecastHistory = useMemo(() => [...prediction.forecastHistory]
+    .filter(([time]) => time >= view.start)
+    .sort(([a], [b]) => a - b)
+    .map(([time, glucose]) => ({ time, glucose })),
+  [prediction.forecastHistory, view.start, view.end]);
   return (
     <section className="panel trend" aria-labelledby="trend-title" style={{ '--metric-color': metric?.color }}>
       <div className="panel-heading">
@@ -147,7 +160,9 @@ export default function GlucoseChart({ view, prediction, flags, activeFlag, load
         <figcaption className="legend chart-legend">
           <span className="legend-item"><i className="legend-line" aria-hidden="true" />Measured glucose</span>
           <span className="legend-item"><i className="legend-band" aria-hidden="true" />70–180 mg/dL</span>
-          {lastForecast && <span className="legend-item" id="forecast-key"><i className="legend-line estimate" aria-hidden="true" />TCN estimate</span>}
+          {(lastForecast || forecastHistory.some(point => point.time <= view.end)) && (
+            <span className="legend-item" id="forecast-key"><i className="legend-line estimate" aria-hidden="true" />TCN estimate</span>
+          )}
           {metric && (
             <span className="legend-item" id="metric-key">
               <i className={`legend-line wearable ${metric.kind === 'bar' ? 'bar' : ''}`} aria-hidden="true" />
@@ -155,7 +170,7 @@ export default function GlucoseChart({ view, prediction, flags, activeFlag, load
             </span>
           )}
         </figcaption>
-        <ChartPlot {...{ view, forecast, lastForecast, flags, activeFlag, metric, loading }} />
+        <ChartPlot {...{ view, forecast, lastForecast, forecastHistory, flags, activeFlag, metric, loading }} />
       </figure>
       <div className="chart-foot">
         <ReadingTable points={view.points} metric={metric} />
