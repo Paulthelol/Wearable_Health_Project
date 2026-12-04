@@ -795,15 +795,19 @@ SETTLE = {"postprandial_spikes": pd.Timedelta(hours=POSTPRANDIAL_HOURS),
           "activity": pd.Timedelta(hours=1)}
 
 
-def is_final(flag: Flag, now: Optional[pd.Timestamp]) -> bool:
+def is_final(flag: Flag, now: Optional[pd.Timestamp],
+             last_glucose: Optional[pd.Timestamp] = None) -> bool:
     """True once data up to `now` can no longer change this flag: the event has
     ended (plus any look-ahead the check needs), or for a daily flag, the day is
-    over."""
+    over. Events are judged against the latest glucose reading, since a row
+    without glucose (a carb or bolus entry) says nothing about whether one has
+    ended."""
     if now is None:
         return False
     if flag.daily:
         return flag.start.date() < now.date()
-    return flag.end + SETTLE.get(flag.check, pd.Timedelta(0)) < now
+    clock = last_glucose if last_glucose is not None else now
+    return flag.end + SETTLE.get(flag.check, pd.Timedelta(0)) < clock
 
 
 class PatientMonitor:
@@ -829,6 +833,7 @@ class PatientMonitor:
         self.learn_baselines = baselines is None   # fixed baselines are mainly for testing
         self.baselines = baselines or Baselines()
         self.now: Optional[pd.Timestamp] = None    # time of the latest reading
+        self._last_glucose: Optional[pd.Timestamp] = None  # time of the latest glucose reading
         self._history: List[pd.DataFrame] = []     # everything so far, for re-learning
         self._recent = pd.DataFrame()
         self._bolus_times: List[pd.Timestamp] = []
@@ -851,6 +856,10 @@ class PatientMonitor:
             return []
 
         previous, self.now = self.now, rows["time"].iloc[-1]
+        previous_glucose = self._last_glucose
+        with_glucose = rows.loc[rows["glucose"].notna(), "time"]
+        if not with_glucose.empty:
+            self._last_glucose = with_glucose.iloc[-1]
         if self._first is None:
             self._first = rows["time"].iloc[0]
         self._history.append(rows)
@@ -872,12 +881,14 @@ class PatientMonitor:
             self.baselines = compute_baselines(prepare(history))
 
         flags = self._check_recent()
-        self._open = [f for f in flags if not is_final(f, self.now)]
-        return self._report([f for f in flags if is_final(f, self.now) and not is_final(f, previous)])
+        now_final = [is_final(f, self.now, self._last_glucose) for f in flags]
+        self._open = [f for f, done in zip(flags, now_final) if not done]
+        return self._report([f for f, done in zip(flags, now_final)
+                             if done and not is_final(f, previous, previous_glucose)])
 
     def ongoing(self) -> List[Flag]:
         """Events happening right now (e.g. "high for 25 min so far")."""
-        return [f for f in self._open if not f.daily and f.end == self.now]
+        return [f for f in self._open if not f.daily and f.end == self._last_glucose]
 
     def skipped(self) -> List[str]:
         """Checks that can't run on the columns received so far."""
