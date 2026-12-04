@@ -6,18 +6,32 @@ const FORECAST_ERRORS = {
   503: 'Model unavailable.',
 };
 
+function readForecastHistory(key) {
+  if (!key) return new Map();
+  try {
+    const entries = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+    return new Map(entries.filter(entry =>
+      Array.isArray(entry) && Number.isFinite(entry[0]) && Number.isFinite(entry[1])
+    ));
+  } catch {
+    return new Map();
+  }
+}
+
 export default function usePrediction(
   dataService, patientId, latest, { afterReading, onSettled, whenPaused }
 ) {
+  const isSample = Boolean(dataService.samplePrediction);
+  const historyKey = patientId ? `glucose-forecast-history:${isSample ? 'sample' : 'recorded'}:${patientId}` : null;
   const [lastSuccessfulForecast, setLastSuccessfulForecast] = useState(null);
   const [requestPending, setRequestPending] = useState(false);
   const [forecastError, setForecastError] = useState('');
+  const [forecastHistory, setForecastHistory] = useState(() => readForecastHistory(historyKey));
   const inFlightRequest = useRef(null);
   const lastRequestedTime = useRef(null);
 
   useEffect(() => () => inFlightRequest.current?.controller.abort(), []);
 
-  const isSample = Boolean(dataService.samplePrediction);
   const needsSampleForecast = isSample && latest &&
     Date.parse(lastSuccessfulForecast?.based_on_time) !== latest.time;
   // The last successful estimate keeps the chart's forecast area in place.
@@ -30,6 +44,24 @@ export default function usePrediction(
   const estimating = requestPending || waitingToRequest;
   const matchesLatest = latest && lastForecast && Date.parse(lastForecast.based_on_time) === latest.time;
   const forecast = matchesLatest && !estimating && !forecastError ? lastForecast : null;
+
+  const targetTime = Date.parse(forecast?.prediction_time);
+  const forecastValue = forecast?.predicted_glucose;
+  useEffect(() => {
+    if (!Number.isFinite(targetTime) || !Number.isFinite(forecastValue)) return;
+    setForecastHistory(previous => previous.get(targetTime) === forecastValue
+      ? previous
+      : new Map(previous).set(targetTime, forecastValue));
+  }, [targetTime, forecastValue]);
+
+  useEffect(() => {
+    if (!historyKey || !forecastHistory.size) return;
+    try {
+      sessionStorage.setItem(historyKey, JSON.stringify([...forecastHistory]));
+    } catch {
+      // Keep the current page's history in memory if storage is unavailable.
+    }
+  }, [historyKey, forecastHistory]);
 
   const refresh = useCallback(async () => {
     if (!latest) return;
@@ -109,6 +141,7 @@ export default function usePrediction(
   return {
     forecast,
     lastForecast,
+    forecastHistory,
     note,
     error: forecastError,
     pending: estimating,
