@@ -6,6 +6,10 @@
   "horizon_minutes": 30,
   "tolerance_minutes": 2,
   "n_features": 1,
+  "glucose_scaler": {
+    "mean": [135.3027580468053],
+    "scale": [53.9049793308738]
+  },
   "architecture": "3x CausalConv1d(32, kernel=3) -> Dense(32) -> Dense(1)",
   "framework": "torch 2.15.0+cpu",
   "trained_at": "2026-11-30T04:29:34.939947+00:00",

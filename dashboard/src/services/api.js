@@ -1,8 +1,7 @@
-// All backend integration lives here. Set VITE_DATA_SOURCE=api to use the
-// FastAPI backend (api/main.py); anything else uses the synthetic demo data.
+// Data source adapters. VITE_DATA_SOURCE defines the initial selection.
 import * as mock from './mockData.js';
 
-const mode = import.meta.env.VITE_DATA_SOURCE || 'mock';
+export const defaultSource = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'mock';
 const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 
 // The backend has no "list patients" endpoint yet, so the dashboard offers the
@@ -21,7 +20,6 @@ const ERROR_TEXT = {
   404: 'No data for this patient on the server.',
   422: 'The server rejected the request (invalid data).',
   502: 'The AI service returned an error. Try again in a moment.',
-  503: 'AI analysis is not available: the server has no Gemini API key configured.',
 };
 
 async function request(path, { signal, method = 'GET', body } = {}) {
@@ -87,10 +85,20 @@ const api = {
   postReading: (id, reading, { signal } = {}) =>
     request(`${patientPath(id)}/readings`, { signal, method: 'POST', body: reading.source }),
 
+  getPrediction: (id, { signal } = {}) =>
+    request(`${patientPath(id)}/prediction`, { signal }),
+
   // POST /v1/patients/{id}/analysis: Gemini summary of readings + flags.
-  analyze: (id, payload, { signal } = {}) =>
-    request(`${patientPath(id)}/analysis`, { signal, method: 'POST', body: payload }),
+  async analyze(id, payload, { signal } = {}) {
+    try {
+      return await request(`${patientPath(id)}/analysis`, { signal, method: 'POST', body: payload });
+    } catch (error) {
+      if (error.status === 503) {
+        throw new Error('AI analysis is not available: the server has no Gemini API key configured.');
+      }
+      throw error;
+    }
+  },
 };
 
-export const dataService = mode === 'api' ? api : mock;
-export const isDemo = mode !== 'api';
+export const dataSources = { api, mock };

@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -15,15 +15,23 @@ from pydantic import BaseModel, TypeAdapter
 from api.analysis.routes import router as analysis_router
 from api.data.data import DataManager, HealthDataPoint
 from api.flagging.flagging import Flag, PatientMonitor, SEVERITY_NAMES
+from api.prediction import GlucosePredictor, MODEL_NAME, latest_glucose_window
 
 
 data_manager: DataManager = DataManager()
+glucose_predictor: GlucosePredictor | None = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global glucose_predictor
+
     # Load datasets
     data_manager.populate()
     data_manager.fetch_live_data()
+    try:
+        glucose_predictor = GlucosePredictor()
+    except Exception:
+        glucose_predictor = None
     yield
 
 
@@ -47,6 +55,15 @@ class ReadingsResponse(BaseModel):
     # when more readings arrive.
     flags: List[FlagResponse]
     ongoing: List[FlagResponse]
+
+
+class PredictionResponse(BaseModel):
+    patient_id: str
+    based_on_time: datetime
+    prediction_time: datetime
+    horizon_minutes: int
+    predicted_glucose: float
+    model: str
 
 
 def serialize_flag(flag: Flag) -> FlagResponse:
@@ -86,6 +103,48 @@ def get_history(patient_id: str) -> list[HealthDataPoint]:
     response_adapter = TypeAdapter(list[HealthDataPoint])
     history_models = response_adapter.validate_python(history_dicts, extra="ignore")
     return history_models
+
+
+@app.get(
+    "/v1/patients/{patient_id}/prediction",
+    response_model=PredictionResponse,
+)
+def get_prediction(patient_id: str) -> PredictionResponse:
+    """Forecast glucose from the latest readings accepted for this patient."""
+    monitor = data_manager.get_monitor(patient_id)
+    if monitor is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient with existing data not found",
+        )
+
+    # Use the global glucose predictor, which may be None if the model failed to load.
+    predictor = glucose_predictor
+    if predictor is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Glucose prediction model unavailable",
+        )
+
+    window = (
+        latest_glucose_window(monitor.get_history(), predictor.history_length)
+        if monitor.now is not None else None
+    )
+    if window is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"The latest glucose segment needs at least {predictor.history_length} usable readings",
+        )
+
+    based_on_time = pd.Timestamp(window["time"].iloc[-1]).to_pydatetime()
+    return PredictionResponse(
+        patient_id=patient_id,
+        based_on_time=based_on_time,
+        prediction_time=based_on_time + timedelta(minutes=predictor.horizon_minutes),
+        horizon_minutes=predictor.horizon_minutes,
+        predicted_glucose=predictor.predict(window["glucose"].to_numpy()),
+        model=MODEL_NAME,
+    )
 
 
 @app.get(

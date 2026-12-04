@@ -1,9 +1,11 @@
+import { fmtDay, fmtTime } from './glucose.js';
+
 // Flags come from the flagging algorithm (flagging.py): a stretch of time worth
 // pointing out, with a severity and a plain-language message.
 export const SEVERITIES = {
-  critical: { label: 'Critical', color: '#c92a2a', rank: 3 },
-  warning: { label: 'Warning', color: '#c76b00', rank: 2 },
-  info: { label: 'Info', color: '#4f6478', rank: 1 },
+  critical: { label: 'Critical', rank: 3 },
+  warning: { label: 'Warning', rank: 2 },
+  info: { label: 'Info', rank: 1 },
 };
 export const SEVERITY_ORDER = ['critical', 'warning', 'info'];
 
@@ -35,6 +37,8 @@ function normalizeFlag(raw) {
     check: raw.check || '',
     start,
     end,
+    title: raw.title,
+    id: [raw.check, start, raw.kind ?? raw.title, raw.id].join('|'),
     severity: SEVERITIES[name] ? name : 'info',
     message: raw.message || '',
   };
@@ -50,18 +54,11 @@ export function flagsInWindow(flags, start, end) {
     .map((flag, i) => ({ ...flag, number: i + 1 }));
 }
 
-export function countBySeverity(flags) {
-  const counts = { critical: 0, warning: 0, info: 0 };
-  flags.forEach(flag => { counts[flag.severity] += 1; });
-  return counts;
-}
-
-const fmtDayTime = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const fmtClock = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
-// "Jan 21, 6:00 PM – 7:30 PM", or one time for a flag at a single reading.
-export function flagTimeText(flag) {
-  if (flag.end === flag.start) return fmtDayTime(flag.start);
-  const sameDay = new Date(flag.start).toDateString() === new Date(flag.end).toDateString();
-  return `${fmtDayTime(flag.start)} – ${sameDay ? fmtClock(flag.end) : fmtDayTime(flag.end)}`;
+export function flagTimeText(flag, windowStart, windowEnd) {
+  const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+  const start = sameDay(windowStart, windowEnd) && sameDay(flag.start, flag.end)
+    ? fmtTime(flag.start) : `${fmtDay(flag.start)} · ${fmtTime(flag.start)}`;
+  if (flag.end === flag.start) return start;
+  const end = sameDay(flag.start, flag.end) ? fmtTime(flag.end) : `${fmtDay(flag.end)} · ${fmtTime(flag.end)}`;
+  return `${start} – ${end}`;
 }

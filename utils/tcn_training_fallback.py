@@ -407,6 +407,7 @@ def main() -> None:
         pickle.dump(scaler, scaler_file)
     config_path = model_path.with_name(model_path.stem + "_config.json")
     config = {
+        "glucose_scaler": {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist()},
         "target_definition": (
             f"Reading nearest to {args.horizon_minutes} minutes after the last input "
             f"within +/-{args.tolerance_minutes} minutes; otherwise use last input glucose."
