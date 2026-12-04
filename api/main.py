@@ -176,6 +176,9 @@ def post_readings(patient_id: str, input_data: HealthDataPoint) -> ReadingsRespo
 
     # PatientMonitor.add() expects a DataFrame, even for a single reading.
     row = pd.DataFrame([input_data.model_dump()])
+    # Omitted optional fields arrive as None, which makes object columns that numeric checks can't compare.
+    sensor_columns = row.columns.drop("time")
+    row[sensor_columns] = row[sensor_columns].astype(float)
     flags = monitor.add(row)
 
     # Include both newly finalized flags and events still in progress.
