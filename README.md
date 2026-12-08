@@ -47,6 +47,7 @@ The full steps and a setup without Docker are in
 - [How to Run](#how-to-run)
 - [Testing and Reproduction](#testing-and-reproduction)
 - [Known Issues and Limitations](#known-issues-and-limitations)
+- [Future Work](#future-work)
 
 ---
 
@@ -688,3 +689,47 @@ python utils/tcn_training_multimodal.py --output-dir models/repro
   mask of 0 means nothing was recorded, not that nothing happened.
 - Flags, forecasts, and AI output are for information and demonstration only;
   they are **not** clinical decision tools.
+
+---
+
+## Future Work
+
+### More data
+
+The biggest limitation is how little data is available: 25 patients, most with
+only about two weeks of records. More patients and longer records would help
+every model, at short and long forecast horizons.
+
+### Patient-specific models
+
+Training models for individual patients may also improve performance. Health
+metrics are hard to generalize from one person to another, which may partly
+explain why the multimodal model did not beat the glucose-only model. A
+personalized model could start from the general model and then be fine-tuned
+on one patient's own data.
+
+### Longer forecast horizons
+
+A 30-minute forecast is somewhat helpful, but models that look further ahead
+could help patients manage their glucose better. We experimented with horizons
+beyond 30 minutes, but the results were not accurate enough to give users
+useful information. More data and patient-specific training would give the
+best chance of improving both short- and long-horizon forecasts.
+
+### Other model types
+
+The ML team did not have time to implement and study other model types by
+hand. Further research with AI agents suggests that lower MAE and RMSE are
+possible with the same general datasets. Early experiments with a different
+gradient-boosting technique reached:
+
+| Forecast horizon | MAE (mg/dL) |
+| --- | --- |
+| 30 minutes | 13.16 |
+| 60 minutes | 24.05 |
+
+These results suggest that this technique could outperform both the TCN the
+app uses now and the XGBoost model we tested. They come from early
+experiments, scored on a different set of held-out patients from the results
+in [Testing and Reproduction](#testing-and-reproduction), so they should be
+confirmed before the model is adopted.
